@@ -4,7 +4,7 @@ La demo compatible con GitHub Pages está en [`site/`](site/). No requiere PHP, 
 
 Abre `site/index.html` o publica `site/` mediante GitHub Actions. El workflow del repositorio publica solamente esta carpeta y no incluye los PHP, catálogos ni archivos internos del prototipo.
 
-La aplicación de demostración permite consultar y filtrar novedades, crear reportes, responder, actualizar estados, exportar CSV y administrar tipos de novedad, tipologías, operaciones, organizaciones y usuarios de demostración. Los datos se guardan en `localStorage` del navegador.
+La aplicación de demostración permite consultar y filtrar novedades, crear reportes, responder, actualizar estados, exportar CSV y administrar tipos de novedad, tipologías, operaciones, organizaciones y usuarios de demostración. El panel del administrador incluye indicadores por estado, filtros combinables, ordenamiento, paginación de 25 registros y exportación de los resultados filtrados. Los datos se guardan en `localStorage` del navegador.
 
 ## Límites de la demo estática
 

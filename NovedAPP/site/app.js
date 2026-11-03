@@ -121,6 +121,10 @@ let activeStatus = "todos";
 let activeReportId = null;
 let activeResource = "types";
 let editingId = null;
+let adminFilters = { states: [], actor: "", typology: "", operation: "", from: "", to: "" };
+let reportPage = 1;
+let reportSort = { key: "createdAt", direction: "desc" };
+const REPORTS_PER_PAGE = 25;
 
 function showNotice(message, isError = false) {
   let notice = document.querySelector("#app-notice");
@@ -204,42 +208,168 @@ function labelForStatus(status) {
   return STATUS_LABELS[status] ?? status;
 }
 
+function reportTypology(report, typesByTitle) {
+  return report.typology || typesByTitle.get(report.type)?.typology || "";
+}
+
+function reportOperations(report, typesByTitle) {
+  const operations = report.operation || report.operations || typesByTitle.get(report.type)?.operations || [];
+  return Array.isArray(operations) ? operations : [operations];
+}
+
 function visibleReports() {
   const query = elements.search.value.trim().toLocaleLowerCase("es");
+  const isAdmin = activeProfile === "admin";
+  const typesByTitle = new Map(getCatalog("types").map((type) => [type.title, type]));
   return getReports().filter((report) => {
     const canSee = activeProfile !== "reportante" || report.actor === profiles[activeProfile].actor;
-    const matchesStatus = activeStatus === "todos" || report.status === activeStatus;
-    const matchesQuery = !query || [report.id, report.type, report.organization, report.reporter, report.description].some((value) => String(value).toLocaleLowerCase("es").includes(query));
-    return canSee && matchesStatus && matchesQuery;
-  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const matchesStates = isAdmin && adminFilters.states.length
+      ? adminFilters.states.includes(report.status)
+      : activeStatus === "todos" || activeStatus === "todas"
+        ? true
+        : activeStatus === "activas"
+          ? ["abierta", "en_gestion"].includes(report.status)
+          : report.status === activeStatus;
+    const operations = reportOperations(report, typesByTitle);
+    const day = String(report.createdAt || "").slice(0, 10);
+    const matchesQuery = !query || [report.id, report.type, report.actor, report.organization, report.reporter, report.description].some((value) => String(value).toLocaleLowerCase("es").includes(query));
+    return canSee
+      && matchesStates
+      && matchesQuery
+      && (!isAdmin || !adminFilters.actor || report.actor === adminFilters.actor)
+      && (!isAdmin || !adminFilters.typology || reportTypology(report, typesByTitle) === adminFilters.typology)
+      && (!isAdmin || !adminFilters.operation || operations.includes(adminFilters.operation))
+      && (!isAdmin || !adminFilters.from || day >= adminFilters.from)
+      && (!isAdmin || !adminFilters.to || day <= adminFilters.to);
+  }).sort((a, b) => {
+    const value = (report, key) => {
+      if (key === "operation") return reportOperations(report, typesByTitle).join(", ");
+      return report[key] ?? "";
+    };
+    const left = value(a, reportSort.key);
+    const right = value(b, reportSort.key);
+    const comparison = reportSort.key === "createdAt"
+      ? String(left).localeCompare(String(right))
+      : String(left).localeCompare(String(right), "es", { numeric: true, sensitivity: "base" });
+    return reportSort.direction === "asc" ? comparison : -comparison;
+  });
+}
+
+function refreshAdminFilterOptions(reports) {
+  const selected = {
+    actor: document.querySelector("#admin-filter-actor").value,
+    typology: document.querySelector("#admin-filter-typology").value,
+    operation: document.querySelector("#admin-filter-operation").value,
+  };
+  const types = getCatalog("types");
+  const operations = getCatalog("operations");
+  const values = {
+    actor: [...new Set([...ACTORS, ...reports.map((report) => report.actor).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "es")),
+    typology: [...new Set([...getCatalog("typologies").map((item) => item.code), ...reports.map((report) => reportTypology(report, new Map(types.map((item) => [item.title, item])))).filter(Boolean)])].sort(),
+    operation: [...new Set([...operations.map((item) => item.key), ...reports.flatMap((report) => reportOperations(report, new Map(types.map((item) => [item.title, item]))))])].sort(),
+  };
+  const config = [
+    ["actor", "Todos los actores", (item) => item],
+    ["typology", "Todas las tipologías", (item) => item],
+    ["operation", "Todas las operaciones", (item) => operations.find((operation) => operation.key === item)?.name || item],
+  ];
+  for (const [key, placeholder, label] of config) {
+    const select = document.querySelector(`#admin-filter-${key}`);
+    select.innerHTML = `<option value="">${placeholder}</option>${values[key].map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(label(value))}</option>`).join("")}`;
+    if (values[key].includes(selected[key])) select.value = selected[key];
+  }
+}
+
+function updateAdminFilterCount() {
+  const count = adminFilters.states.length + [adminFilters.actor, adminFilters.typology, adminFilters.operation, adminFilters.from, adminFilters.to].filter(Boolean).length;
+  const badge = document.querySelector("#admin-filter-count");
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
+function renderAdminTable(filtered) {
+  const count = filtered.length;
+  const pages = Math.max(1, Math.ceil(count / REPORTS_PER_PAGE));
+  reportPage = Math.min(Math.max(1, reportPage), pages);
+  const pageItems = filtered.slice((reportPage - 1) * REPORTS_PER_PAGE, reportPage * REPORTS_PER_PAGE);
+  const typesByTitle = new Map(getCatalog("types").map((type) => [type.title, type]));
+  const columns = [
+    ["id", "ID"],
+    ["type", "Novedad"],
+    ["actor", "Actor"],
+    ["organization", "Organización"],
+    ["operation", "Operación"],
+    ["status", "Estado"],
+    ["createdAt", "Creada"],
+  ];
+  const sortMark = (key) => reportSort.key === key ? `<span class="sort-direction" aria-hidden="true">${reportSort.direction === "asc" ? "↑" : "↓"}</span>` : "";
+  document.querySelector("#report-head").innerHTML = `${columns.map(([key, label]) => `<th scope="col" aria-sort="${reportSort.key === key ? (reportSort.direction === "asc" ? "ascending" : "descending") : "none"}"><button class="sortable-heading" type="button" data-sort="${key}">${label}${sortMark(key)}</button></th>`).join("")}<th scope="col">Tiempo abierta</th><th scope="col"><span class="sr-only">Abrir</span></th>`;
+  elements.rows.innerHTML = pageItems.map((report) => {
+    const isOpen = ["abierta", "en_gestion"].includes(report.status);
+    const elapsed = new Date(report.createdAt).getTime();
+    const daysOpen = isOpen && Number.isFinite(elapsed) ? Math.max(0, Math.floor((Date.now() - elapsed) / 86400000)) : null;
+    const age = daysOpen === null ? "—" : daysOpen === 0 ? "Hoy" : `${daysOpen} ${daysOpen === 1 ? "día" : "días"}`;
+    const operations = reportOperations(report, typesByTitle).map((key) => getCatalog("operations").find((operation) => operation.key === key)?.name || key).join(", ");
+    return `<tr>
+      <td><span class="report-id">${escapeHtml(report.id)}</span></td>
+      <td><span class="report-type">${escapeHtml(String(report.type).replaceAll("_", " "))}</span><span class="report-description">${escapeHtml(reportTypology(report, typesByTitle))}</span></td>
+      <td>${escapeHtml(String(report.actor || "").replaceAll("_", " "))}</td>
+      <td>${escapeHtml(report.organization)}</td>
+      <td>${escapeHtml(operations || "—")}</td>
+      <td><span class="state-badge state--${escapeHtml(report.status)}">${escapeHtml(labelForStatus(report.status))}</span></td>
+      <td>${escapeHtml(String(report.createdAt || "").slice(0, 10))}</td>
+      <td><span class="age-badge ${daysOpen !== null && daysOpen >= 7 ? "age-badge--late" : ""}">${age}</span></td>
+      <td><button class="open-report" type="button" data-open="${escapeHtml(report.id)}" aria-label="Abrir ${escapeHtml(report.id)}">↗</button></td>
+    </tr>`;
+  }).join("");
+  const pagination = document.querySelector("#admin-pagination");
+  pagination.hidden = pages <= 1;
+  pagination.innerHTML = `<span>Página ${reportPage} de ${pages} · ${count} novedades</span><span class="admin-pagination-links"><button type="button" data-page="${reportPage - 1}" ${reportPage <= 1 ? "disabled" : ""}>Anterior</button>${Array.from({ length: pages }, (_, index) => index + 1).map((page) => `<button type="button" data-page="${page}" ${page === reportPage ? 'aria-current="page"' : ""}>${page}</button>`).join("")}<button type="button" data-page="${reportPage + 1}" ${reportPage >= pages ? "disabled" : ""}>Siguiente</button></span>`;
 }
 
 function renderReports() {
   const reports = getReports();
   const profileReports = reports.filter((report) => activeProfile !== "reportante" || report.actor === profiles[activeProfile].actor);
   const filtered = visibleReports();
+  const isAdmin = activeProfile === "admin";
   const counts = {
-    todos: profileReports.length,
+    todas: profileReports.length,
     abierta: profileReports.filter((item) => item.status === "abierta").length,
     en_gestion: profileReports.filter((item) => item.status === "en_gestion").length,
+    reporte: profileReports.filter((item) => item.status === "reporte").length,
     resuelta: profileReports.filter((item) => item.status === "resuelta").length,
   };
-  document.querySelector("#count-all").textContent = counts.todos;
+  document.querySelector("#count-all").textContent = counts.todas;
   document.querySelector("#count-open").textContent = counts.abierta;
   document.querySelector("#count-progress").textContent = counts.en_gestion;
+  document.querySelector("#count-report").textContent = counts.reporte;
   document.querySelector("#count-done").textContent = counts.resuelta;
   elements.count.textContent = `${filtered.length} ${filtered.length === 1 ? "resultado" : "resultados"}`;
-  elements.rows.innerHTML = filtered.map((report) => `
-    <tr>
-      <td><span class="report-id">${escapeHtml(report.id)}</span><span class="report-date">${escapeHtml(formatDate(report.createdAt))}</span></td>
-      <td><span class="report-type">${escapeHtml(report.type)}</span><span class="report-description">${escapeHtml(report.description)}</span></td>
-      <td>${escapeHtml(report.organization)}</td>
-      <td>${escapeHtml(report.reporter)}</td>
-      <td><span class="state-badge state--${escapeHtml(report.status)}">${escapeHtml(labelForStatus(report.status))}</span></td>
-      <td><button class="open-report" type="button" data-open="${escapeHtml(report.id)}" aria-label="Abrir ${escapeHtml(report.id)}">↗</button></td>
-    </tr>`).join("");
+  document.querySelector("#dashboard-eyebrow").textContent = isAdmin ? "ADMINISTRACIÓN / NOVEDADES" : "OPERACIONES / NOVEDADES";
+  document.querySelector("#dashboard-title").textContent = isAdmin ? "Dashboard de administración" : "Centro de novedades";
+  document.querySelector("#dashboard-subtitle").textContent = isAdmin ? "Supervisa y filtra todas las novedades registradas." : "Seguimiento operativo, en un solo lugar.";
+  document.querySelector("#list-title").textContent = isAdmin ? "Novedades de todas las operaciones" : "Registro operativo";
+  document.querySelector("#admin-advanced-filters").hidden = !isAdmin;
+  elements.status.value = activeStatus;
+  if (isAdmin) {
+    refreshAdminFilterOptions(reports);
+    updateAdminFilterCount();
+    renderAdminTable(filtered);
+  } else {
+    document.querySelector("#report-head").innerHTML = "<th>ID / FECHA</th><th>NOVEDAD</th><th>ORGANIZACIÓN</th><th>REPORTANTE</th><th>ESTADO</th><th><span class=\"sr-only\">Abrir</span></th>";
+    document.querySelector("#admin-pagination").hidden = true;
+    elements.rows.innerHTML = filtered.map((report) => `
+      <tr>
+        <td><span class="report-id">${escapeHtml(report.id)}</span><span class="report-date">${escapeHtml(formatDate(report.createdAt))}</span></td>
+        <td><span class="report-type">${escapeHtml(report.type)}</span><span class="report-description">${escapeHtml(report.description)}</span></td>
+        <td>${escapeHtml(report.organization)}</td>
+        <td>${escapeHtml(report.reporter)}</td>
+        <td><span class="state-badge state--${escapeHtml(report.status)}">${escapeHtml(labelForStatus(report.status))}</span></td>
+        <td><button class="open-report" type="button" data-open="${escapeHtml(report.id)}" aria-label="Abrir ${escapeHtml(report.id)}">↗</button></td>
+      </tr>`).join("");
+  }
   elements.empty.hidden = filtered.length !== 0;
-  document.querySelectorAll(".metric").forEach((metric) => metric.classList.toggle("is-selected", metric.dataset.status === activeStatus));
+  document.querySelectorAll(".metric").forEach((metric) => metric.classList.toggle("is-selected", !adminFilters.states.length && metric.dataset.status === activeStatus));
 }
 
 function renderAdmin() {
@@ -271,6 +401,19 @@ function formatCell(key, value) {
 function enterApp(profile) {
   if (!profiles[profile]) return;
   activeProfile = profile;
+  activeStatus = profile === "admin" ? "activas" : "todos";
+  reportPage = 1;
+  adminFilters = { states: [], actor: "", typology: "", operation: "", from: "", to: "" };
+  reportSort = { key: "createdAt", direction: "desc" };
+  elements.search.value = "";
+  elements.status.value = activeStatus;
+  document.querySelectorAll("[data-admin-state]").forEach((input) => { input.checked = false; });
+  document.querySelector("#admin-filter-actor").value = "";
+  document.querySelector("#admin-filter-typology").value = "";
+  document.querySelector("#admin-filter-operation").value = "";
+  document.querySelector("#admin-filter-from").value = "";
+  document.querySelector("#admin-filter-to").value = "";
+  document.querySelector("#admin-advanced-filters").open = false;
   try {
     sessionStorage.setItem(SESSION_KEY, profile);
   } catch {
@@ -415,7 +558,22 @@ function openReportDialog() {
 
 function exportCsv() {
   const reports = visibleReports();
-  const rows = [["ID", "Tipo", "Organización", "Actor", "Reportante", "Estado", "Fecha", "Descripción"], ...reports.map((item) => [item.id, item.type, item.organization, item.actor, item.reporter, labelForStatus(item.status), item.createdAt, item.description])];
+  const typesByTitle = new Map(getCatalog("types").map((type) => [type.title, type]));
+  const rows = [
+    ["ID", "Tipo", "Tipología", "Organización", "Actor", "Operación", "Reportante", "Estado", "Fecha", "Descripción"],
+    ...reports.map((item) => [
+      item.id,
+      item.type,
+      reportTypology(item, typesByTitle),
+      item.organization,
+      item.actor,
+      reportOperations(item, typesByTitle).join(", "),
+      item.reporter,
+      labelForStatus(item.status),
+      item.createdAt,
+      item.description,
+    ]),
+  ];
   const csv = rows.map((row) => row.map((field) => `"${String(field).replaceAll('"', '""')}"`).join(",")).join("\r\n");
   const link = document.createElement("a");
   const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
@@ -445,6 +603,8 @@ document.querySelector("#report-form").addEventListener("submit", (event) => run
   reports.push({
     id: `NOV-${datePart}-${sequence}`,
     type: String(data.get("type")),
+    typology: type?.typology || "",
+    operation: type?.operations || [],
     actor: String(data.get("actor")),
     organization: String(data.get("organization")).trim(),
     reporter: profiles[activeProfile].name,
@@ -456,8 +616,9 @@ document.querySelector("#report-form").addEventListener("submit", (event) => run
   saveReports(reports);
   event.currentTarget.reset();
   elements.reportDialog.close();
-  activeStatus = "todos";
-  elements.status.value = "todos";
+  activeStatus = activeProfile === "admin" ? "activas" : "todos";
+  elements.status.value = activeStatus;
+  reportPage = 1;
   renderReports();
   showNotice("Novedad creada en el almacenamiento local.");
 }));
@@ -468,17 +629,79 @@ document.querySelector("#report-organization").addEventListener("change", (event
 
 document.querySelectorAll(".metric").forEach((metric) => metric.addEventListener("click", () => runSafely(() => {
   activeStatus = metric.dataset.status;
+  adminFilters.states = [];
+  document.querySelectorAll("[data-admin-state]").forEach((input) => { input.checked = false; });
   elements.status.value = activeStatus;
+  reportPage = 1;
   renderReports();
 })));
-elements.search.addEventListener("input", () => runSafely(renderReports));
+elements.search.addEventListener("input", () => runSafely(() => {
+  reportPage = 1;
+  renderReports();
+}));
 elements.status.addEventListener("change", () => runSafely(() => {
   activeStatus = elements.status.value;
+  adminFilters.states = [];
+  document.querySelectorAll("[data-admin-state]").forEach((input) => { input.checked = false; });
+  reportPage = 1;
+  renderReports();
+}));
+document.querySelector("#apply-admin-filters").addEventListener("click", () => runSafely(() => {
+  const from = document.querySelector("#admin-filter-from").value;
+  const to = document.querySelector("#admin-filter-to").value;
+  if (from && to && from > to) throw new Error("La fecha Desde no puede ser posterior a la fecha Hasta.");
+  adminFilters = {
+    states: [...document.querySelectorAll("[data-admin-state]:checked")].map((input) => input.dataset.adminState),
+    actor: document.querySelector("#admin-filter-actor").value,
+    typology: document.querySelector("#admin-filter-typology").value,
+    operation: document.querySelector("#admin-filter-operation").value,
+    from,
+    to,
+  };
+  reportPage = 1;
+  renderReports();
+}));
+document.querySelector("#clear-admin-filters").addEventListener("click", () => runSafely(() => {
+  adminFilters = { states: [], actor: "", typology: "", operation: "", from: "", to: "" };
+  document.querySelectorAll("[data-admin-state]").forEach((input) => { input.checked = false; });
+  document.querySelector("#admin-filter-actor").value = "";
+  document.querySelector("#admin-filter-typology").value = "";
+  document.querySelector("#admin-filter-operation").value = "";
+  document.querySelector("#admin-filter-from").value = "";
+  document.querySelector("#admin-filter-to").value = "";
+  elements.search.value = "";
+  activeStatus = "activas";
+  elements.status.value = activeStatus;
+  reportPage = 1;
   renderReports();
 }));
 elements.rows.addEventListener("click", (event) => {
+  const sortButton = event.target.closest("[data-sort]");
+  if (sortButton && activeProfile === "admin") {
+    runSafely(() => {
+      const { sort: key } = sortButton.dataset;
+      reportSort = { key, direction: reportSort.key === key && reportSort.direction === "asc" ? "desc" : "asc" };
+      reportPage = 1;
+      renderReports();
+    });
+    return;
+  }
+  const pageButton = event.target.closest("[data-page]");
+  if (pageButton && activeProfile === "admin") {
+    reportPage = Number(pageButton.dataset.page);
+    runSafely(renderReports);
+    return;
+  }
   const button = event.target.closest("[data-open]");
   if (button) runSafely(() => openDetail(button.dataset.open));
+});
+document.querySelector("#admin-pagination").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-page]");
+  if (!button || button.disabled) return;
+  runSafely(() => {
+    reportPage = Number(button.dataset.page);
+    renderReports();
+  });
 });
 
 elements.detail.addEventListener("submit", (event) => runSafely(() => {

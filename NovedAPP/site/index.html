@@ -68,9 +68,9 @@
       <section id="reports-view" class="app-page">
       <section class="page-heading">
         <div>
-          <p class="eyebrow">OPERACIONES / NOVEDADES</p>
-          <h1>Centro de novedades</h1>
-          <p class="page-subtitle">Seguimiento operativo, en un solo lugar.</p>
+          <p id="dashboard-eyebrow" class="eyebrow">OPERACIONES / NOVEDADES</p>
+          <h1 id="dashboard-title">Centro de novedades</h1>
+          <p id="dashboard-subtitle" class="page-subtitle">Seguimiento operativo, en un solo lugar.</p>
         </div>
         <div class="heading-actions">
           <button id="export-csv" class="button button--outline" type="button" title="Descargar novedades como CSV"><span aria-hidden="true">↓</span> Exportar</button>
@@ -79,10 +79,11 @@
       </section>
 
       <section class="metrics" aria-label="Resumen de estados">
-        <button class="metric metric--all is-selected" data-status="todos" type="button"><span class="metric-label">TOTAL</span><strong id="count-all">0</strong><span class="metric-foot">Novedades visibles</span></button>
         <button class="metric metric--open" data-status="abierta" type="button"><span class="metric-label">ABIERTAS</span><strong id="count-open">0</strong><span class="metric-foot">Requieren atención</span></button>
         <button class="metric metric--progress" data-status="en_gestion" type="button"><span class="metric-label">EN GESTIÓN</span><strong id="count-progress">0</strong><span class="metric-foot">Con seguimiento activo</span></button>
+        <button class="metric metric--report" data-status="reporte" type="button"><span class="metric-label">REPORTES</span><strong id="count-report">0</strong><span class="metric-foot">Informativos</span></button>
         <button class="metric metric--done" data-status="resuelta" type="button"><span class="metric-label">RESUELTAS</span><strong id="count-done">0</strong><span class="metric-foot">Cerradas</span></button>
+        <button class="metric metric--all" data-status="todos" type="button"><span class="metric-label">TOTAL</span><strong id="count-all">0</strong><span class="metric-foot">Todas las novedades</span></button>
       </section>
 
       <section class="list-section" aria-labelledby="list-title">
@@ -92,15 +93,37 @@
         </div>
         <div class="toolbar">
           <label class="search-box"><span class="sr-only">Buscar novedades</span><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Buscar por tipo, organización o ID"></label>
-          <label class="filter-select"><span class="sr-only">Filtrar por estado</span><select id="status-filter"><option value="todos">Todos los estados</option><option value="reporte">Reporte</option><option value="abierta">Abierta</option><option value="en_gestion">En gestión</option><option value="resuelta">Resuelta</option></select></label>
+          <label class="filter-select"><span class="sr-only">Filtrar por estado</span><select id="status-filter"><option value="activas">Activas</option><option value="todos">Todos los estados</option><option value="reporte">Reporte</option><option value="abierta">Abierta</option><option value="en_gestion">En gestión</option><option value="resuelta">Resuelta</option></select></label>
         </div>
+        <details id="admin-advanced-filters" class="admin-filter-panel" hidden>
+          <summary>Filtros avanzados <span id="admin-filter-count" class="filter-count" hidden></span></summary>
+          <div class="admin-filter-grid">
+            <fieldset class="admin-filter-states">
+              <legend>Estados (puedes seleccionar varios)</legend>
+              <label><input type="checkbox" data-admin-state="abierta"> Abiertas</label>
+              <label><input type="checkbox" data-admin-state="en_gestion"> En gestión</label>
+              <label><input type="checkbox" data-admin-state="reporte"> Reportes</label>
+              <label><input type="checkbox" data-admin-state="resuelta"> Resueltas</label>
+            </fieldset>
+            <label>Actor<select id="admin-filter-actor"><option value="">Todos los actores</option></select></label>
+            <label>Tipología<select id="admin-filter-typology"><option value="">Todas las tipologías</option></select></label>
+            <label>Operación<select id="admin-filter-operation"><option value="">Todas las operaciones</option></select></label>
+            <label>Desde<input id="admin-filter-from" type="date"></label>
+            <label>Hasta<input id="admin-filter-to" type="date"></label>
+            <div class="admin-filter-actions">
+              <button id="apply-admin-filters" class="button button--primary button--sm" type="button">Aplicar filtros</button>
+              <button id="clear-admin-filters" class="button button--outline button--sm" type="button">Limpiar</button>
+            </div>
+          </div>
+        </details>
         <div class="table-scroll">
-          <table>
-            <thead><tr><th>ID / FECHA</th><th>NOVEDAD</th><th>ORGANIZACIÓN</th><th>REPORTANTE</th><th>ESTADO</th><th><span class="sr-only">Abrir</span></th></tr></thead>
+          <table id="reports-table">
+            <thead><tr id="report-head"><th>ID / FECHA</th><th>NOVEDAD</th><th>ORGANIZACIÓN</th><th>REPORTANTE</th><th>ESTADO</th><th><span class="sr-only">Abrir</span></th></tr></thead>
             <tbody id="report-rows"></tbody>
           </table>
           <div id="empty-state" class="empty-state" hidden><span class="empty-icon" aria-hidden="true">↗</span><strong>Sin coincidencias</strong><span>Ajusta los filtros o crea una novedad.</span></div>
         </div>
+        <nav id="admin-pagination" class="admin-pagination" aria-label="Paginación de novedades" hidden></nav>
       </section>
       <p class="storage-footnote">Los cambios se guardan localmente en este navegador.</p>
       </section>
