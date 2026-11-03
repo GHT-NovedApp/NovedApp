@@ -312,12 +312,13 @@ function be_subir_adjuntos(novedad_id, pares) {
     }, false));
 }
 async function be_abrir_adjunto(ruta) {
-    // Los navegadores móviles bloquean window.open si ocurre tras un await: la pestaña se abre ya, en el clic, y el enlace se carga después
-    const ventana = window.open('', '_blank');
+    // En móviles (sobre todo Safari de iPhone) las pestañas nuevas abiertas tras un await se bloquean o quedan en blanco: allí se abre en la misma pestaña.
+    const movil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ventana = movil ? null : window.open('', '_blank');
     const { data, error } = await NA_BE.client.storage.from(NA_BUCKET).createSignedUrl(ruta, 120);
     if (error || !data) { if (ventana) ventana.close(); be_aviso('No se pudo abrir el archivo: ' + be_mensaje_error(error), true); return; }
     if (ventana) { try { ventana.opener = null; } catch (e) { /* nada */ } ventana.location.href = data.signedUrl; }
-    else window.location.href = data.signedUrl;   // sin pestaña nueva (bloqueada): abre en la misma
+    else window.location.assign(data.signedUrl);   // móvil o pestaña bloqueada: misma pestaña (el botón atrás vuelve a la app)
 }
 document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('[data-adjunto]');
