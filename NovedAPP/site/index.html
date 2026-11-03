@@ -58,8 +58,14 @@
         <button id="switch-profile" class="button button--quiet" type="button" title="Cambiar perfil de demostración">Cambiar perfil</button>
       </div>
     </header>
+    <nav class="main-nav" aria-label="Navegación principal">
+      <button class="nav-button is-current" type="button" data-view="reports-view">Novedades</button>
+      <button id="admin-nav" class="nav-button" type="button" data-view="admin-view" hidden>Parametrización</button>
+    </nav>
 
     <main class="workspace">
+      <p id="app-notice" class="app-notice" role="status" hidden></p>
+      <section id="reports-view" class="app-page">
       <section class="page-heading">
         <div>
           <p class="eyebrow">OPERACIONES / NOVEDADES</p>
@@ -97,16 +103,50 @@
         </div>
       </section>
       <p class="storage-footnote">Los cambios se guardan localmente en este navegador.</p>
+      </section>
+
+      <section id="admin-view" class="app-page" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">ADMINISTRACIÓN / CATÁLOGOS</p>
+            <h1>Parametrización</h1>
+            <p class="page-subtitle">Configura los catálogos de esta demo en este navegador.</p>
+          </div>
+          <button id="create-record" class="button button--primary" type="button">＋ Crear registro</button>
+        </div>
+        <div class="admin-tabs" role="tablist" aria-label="Catálogos">
+          <button class="admin-tab is-current" type="button" data-resource="types">Tipos de novedad</button>
+          <button class="admin-tab" type="button" data-resource="typologies">Tipologías</button>
+          <button class="admin-tab" type="button" data-resource="operations">Operaciones</button>
+          <button class="admin-tab" type="button" data-resource="organizations">Organizaciones</button>
+          <button class="admin-tab" type="button" data-resource="users">Usuarios</button>
+        </div>
+        <section class="list-section" aria-labelledby="admin-list-title">
+          <div class="list-heading">
+            <div><h2 id="admin-list-title">Tipos de novedad</h2><p id="admin-count" class="muted-copy"></p></div>
+          </div>
+          <div id="admin-table" class="table-scroll"></div>
+        </section>
+        <p class="storage-footnote">La parametrización es local y no se comparte con otros usuarios.</p>
+      </section>
     </main>
   </div>
 
   <dialog id="report-dialog" class="dialog">
-    <form id="report-form" method="dialog">
+    <form id="report-form">
       <div class="dialog-heading"><div><p class="eyebrow">NUEVO REGISTRO</p><h2>Crear novedad</h2></div><button class="icon-button" type="button" data-close="report-dialog" aria-label="Cerrar">×</button></div>
-      <label>Tipo de novedad<input name="type" required maxlength="70" placeholder="Ej. DEMORA_EN_DESPACHO"></label>
-      <div class="form-row"><label>Organización<input name="organization" required maxlength="80" placeholder="Nombre de la organización"></label><label>Actor<select name="actor"><option>EAI</option><option>CEDI</option><option>AdC</option><option>OCA</option><option>GHT</option></select></label></div>
+      <label>Tipo de novedad<select id="report-type" name="type" required></select></label>
+      <div class="form-row"><label>Organización<select id="report-organization" name="organization" required></select></label><label>Actor<select name="actor"><option>EAI</option><option>CEDI</option><option>AdC</option><option>OCA</option><option>GHT</option></select></label></div>
       <label>Descripción<textarea name="description" required maxlength="1000" rows="4" placeholder="Describe brevemente la situación"></textarea></label>
       <div class="dialog-actions"><button class="button button--outline" type="button" data-close="report-dialog">Cancelar</button><button class="button button--primary" type="submit">Guardar novedad</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="manage-dialog" class="dialog">
+    <form id="manage-form">
+      <div class="dialog-heading"><div><p class="eyebrow">PARAMETRIZACIÓN</p><h2 id="manage-title">Crear registro</h2></div><button class="icon-button" type="button" data-close="manage-dialog" aria-label="Cerrar">×</button></div>
+      <div id="manage-fields" class="manage-fields"></div>
+      <div class="dialog-actions"><button class="button button--outline" type="button" data-close="manage-dialog">Cancelar</button><button class="button button--primary" type="submit">Guardar</button></div>
     </form>
   </dialog>
 
