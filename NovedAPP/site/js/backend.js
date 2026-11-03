@@ -55,7 +55,7 @@ function be_encolar(descripcion, fn, critica) {
     NA_BE.cola = NA_BE.cola.then(fn).catch(e => {
         console.error('[backend] ' + descripcion, e);
         if (critica) return be_fallo(descripcion, e);
-        be_aviso('No se pudo completar: ' + descripcion + '.', true);
+        be_aviso('No se pudo completar: ' + descripcion + ' (' + be_mensaje_error(e) + ').', true);
     }).finally(() => { NA_BE.pendientes--; });
     return NA_BE.cola;
 }
