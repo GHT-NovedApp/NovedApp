@@ -37,6 +37,7 @@ function panel_detalle_html() {
         return a ? a.closest('tr') : null;
     }
     // URL del tablero con (o sin) el parámetro «ver»
+    function historia(modo, estado, url) { try { history[modo + 'State'](estado, '', url); } catch (e) { /* p. ej. file://: se sigue sin tocar el historial */ } }
     function urlTablero(id) {
         var r = ruta_actual(), g = parse_str(r.query);
         if (id) g.ver = id; else delete g.ver;
@@ -102,8 +103,8 @@ function panel_detalle_html() {
         ajustarModo();
         marcarFila(id);
         actualizarNavegacion();
-        if (opts.historial === 'push') history.pushState({ ver: id }, '', urlTablero(id));
-        else if (opts.historial === 'replace') history.replaceState({ ver: id }, '', urlTablero(id));
+        if (opts.historial === 'push') historia('push', { ver: id }, urlTablero(id));
+        else if (opts.historial === 'replace') historia('replace', { ver: id }, urlTablero(id));
         REQUEST.get.ver = id;
         var res = cargar(id);
         if (!res) return;
@@ -118,7 +119,7 @@ function panel_detalle_html() {
         marcarFila(null);
         if (main) main.inert = false;
         delete REQUEST.get.ver;
-        if (!opts.sinHistorial) history.pushState({}, '', urlTablero(null));
+        if (!opts.sinHistorial) historia('push', {}, urlTablero(null));
         actualId = null;
         if (ultimoFoco && document.contains(ultimoFoco)) ultimoFoco.focus();
     }
@@ -157,6 +158,8 @@ function panel_detalle_html() {
         init: function (raiz, ctx) {
             pd = raiz.querySelector('#pd');
             if (!pd) return;
+            // El panel va FUERA de <main>: en móvil se marca <main> como inerte y, si el panel estuviera dentro, tampoco respondería.
+            raiz.appendChild(pd);
             body = $('pd-body'); main = document.querySelector('main.container'); actualId = null; ultimoFoco = null;
             $('pd-close').addEventListener('click', function () { cerrar(); });
             $('pd-prev').addEventListener('click', function () { vecino(-1); });
