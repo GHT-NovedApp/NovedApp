@@ -93,6 +93,7 @@
             const tipos_actor = organizaciones_tipos_actor();
             const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
 
+            const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
             let filas = '';
             Object.keys(usuarios).forEach(k => {
                 const u = usuarios[k];
@@ -100,7 +101,7 @@
                 const es_yo = k === yo.usuario;
                 const puedo_tocar = soy_admin || !['administrador', 'torre_control'].includes(u.perfil);
                 const buscable = mb_strtolower(u.nombre + ' ' + k + ' ' + u.rol_organizacional + ' ' + u.organizacion + ' ' + u.tipo_actor);
-                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-activo="' + (activo ? 1 : 0) + '">' +
+                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
                     '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
                     '<code class="pz-user">' + h(k) + '</code></td>' +
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
@@ -137,6 +138,10 @@
                 '<div class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
                 '<input type="search" id="pz-buscar" aria-label="Buscar usuarios" placeholder="Buscar por nombre, usuario, cargo u organización…"></div>' +
                 '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
+                '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option>' +
+                organizaciones_u.map(o => '<option value="' + h(o) + '">' + h(o) + '</option>').join('') + '</select>' +
+                '<select id="pz-f-cargo" aria-label="Filtrar por rol en la empresa"><option value="">Todos los roles</option>' +
+                cargos.map(c => '<option value="' + h(c) + '">' + h(c) + '</option>').join('') + '</select>' +
                 '<select id="pz-f-estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="1">Activos</option><option value="0">Inactivos</option></select>' +
                 '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nuevo usuario</button></div>' +
                 '<p class="pz-count" id="pz-count" aria-live="polite"></p>' +
@@ -268,16 +273,16 @@
             // Filtros de la tabla
             const filas = Array.prototype.slice.call(document.querySelectorAll('#pz-tabla tbody tr'));
             function filtrar() {
-                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value;
+                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value;
                 let n = 0;
                 filas.forEach(tr => {
-                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e);
+                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || tr.dataset.cargo === c);
                     tr.hidden = !ok; if (ok) n++;
                 });
                 $('pz-count').textContent = n + ' de ' + filas.length + ' usuarios';
                 $('pz-vacio').hidden = n !== 0;
             }
-            ['pz-buscar', 'pz-f-permiso', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
+            ['pz-buscar', 'pz-f-permiso', 'pz-f-org', 'pz-f-cargo', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
             filtrar();
         },
     };
