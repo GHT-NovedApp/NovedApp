@@ -140,8 +140,7 @@
                 '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
                 '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option>' +
                 organizaciones_u.map(o => '<option value="' + h(o) + '">' + h(o) + '</option>').join('') + '</select>' +
-                '<select id="pz-f-cargo" aria-label="Filtrar por rol en la empresa"><option value="">Todos los roles</option>' +
-                cargos.map(c => '<option value="' + h(c) + '">' + h(c) + '</option>').join('') + '</select>' +
+                '<select id="pz-f-cargo" aria-label="Filtrar por rol dentro de la organización" disabled><option value="">Rol: elige una organización</option></select>' +
                 '<select id="pz-f-estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="1">Activos</option><option value="0">Inactivos</option></select>' +
                 '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nuevo usuario</button></div>' +
                 '<p class="pz-count" id="pz-count" aria-live="polite"></p>' +
@@ -276,12 +275,23 @@
                 const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value;
                 let n = 0;
                 filas.forEach(tr => {
-                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || tr.dataset.cargo === c);
+                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
                     tr.hidden = !ok; if (ok) n++;
                 });
                 $('pz-count').textContent = n + ' de ' + filas.length + ' usuarios';
                 $('pz-vacio').hidden = n !== 0;
             }
+            // El filtro de rol es un subfiltro de la organización: solo ofrece los roles de los usuarios de la organización elegida
+            function actualizarRoles() {
+                const org = $('pz-f-org').value, sel = $('pz-f-cargo'), previo = sel.value;
+                if (!org) { sel.innerHTML = '<option value="">Rol: elige una organización</option>'; sel.disabled = true; return; }
+                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.org === org).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
+                sel.innerHTML = '<option value="">Todos los roles de esta organización</option>' +
+                    roles.map(r => '<option value="' + (r === '' ? '\u0000sin' : h(r)) + '">' + (r === '' ? 'Sin definir' : h(r)) + '</option>').join('');
+                sel.disabled = false;
+                sel.value = roles.map(r => r === '' ? '\u0000sin' : r).includes(previo) ? previo : '';
+            }
+            $('pz-f-org').addEventListener('input', actualizarRoles);
             ['pz-buscar', 'pz-f-permiso', 'pz-f-org', 'pz-f-cargo', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
             filtrar();
         },
