@@ -176,7 +176,7 @@ function be_empujar_usuarios(insertar, actualizar, borrar, extras) {
         enviados.add(nombre);
         const datos = Object.assign({}, fila); delete datos.nombre_usuario; delete datos.fecha_creacion;
         be_encolar((esNuevo ? 'crear' : 'actualizar') + ' usuario «' + nombre + '»', async () => {
-            const { data, error } = await NA_BE.client.functions.invoke('usuarios', { body: { accion: 'guardar', usuario: nombre, original: ex.original || null, datos, clave: ex.clave || null } });
+            const { data, error } = await NA_BE.client.functions.invoke('usuarios', { body: { accion: 'guardar', usuario: nombre, original: ex.original || (esNuevo ? null : nombre), datos, clave: ex.clave || null } });
             if (error) throw await be_error_funcion(error);
             if (data && data.error) throw new Error(data.error);
         });
