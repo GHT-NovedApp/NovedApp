@@ -213,7 +213,7 @@ NA.pages.login = {
             boton.disabled = true; boton.textContent = 'Ingresando…';
             let res;
             try { res = await be_login(usuario, clave); } catch (err) { console.error(err); res = { ok: false, error: 'No se pudo conectar con el servidor. Intenta de nuevo.' }; }
-            if (res.ok) { ir('index'); return; }
+            if (res.ok) { ir(destino_pendiente()); return; }
             boton.disabled = false; boton.textContent = 'Ingresar';
             let al = caja.querySelector('.alert--error');
             if (!al) { al = document.createElement('div'); al.className = 'alert alert--error'; al.setAttribute('role', 'alert'); caja.insertBefore(al, form); }
@@ -227,7 +227,7 @@ NA.pages.login = {
         if (usuarios[user]) {
             const u = usuarios[user];
             if (!u.activo) error = 'Tu cuenta esta desactivada. Contacta al administrador.';
-            else if (usuarios_clave_valida(u, pass)) { sesion_iniciar(user, u); return { redirect: 'index' }; }
+            else if (usuarios_clave_valida(u, pass)) { sesion_iniciar(user, u); return { redirect: destino_pendiente() }; }
             else error = 'Contraseña incorrecta.';
         } else error = 'Usuario no encontrado.';
         return { render: true, error, usuario: d.usuario || '' };
@@ -239,6 +239,11 @@ function ruta_actual() {
     const hs = (location.hash || '').replace(/^#\/?/, '');
     const i = hs.indexOf('?');
     return { route: (i < 0 ? hs : hs.slice(0, i)) || 'index', query: i < 0 ? '' : hs.slice(i + 1) };
+}
+/** Destino guardado antes de pedir el inicio de sesión (se usa una sola vez); si no hay, el inicio. */
+function destino_pendiente() {
+    try { const d = window.sessionStorage.getItem('novedapp.destino'); window.sessionStorage.removeItem('novedapp.destino'); if (d && /^[a-z_]+(\?[^#]*)?$/.test(d)) return d; } catch (x) { /* nada */ }
+    return 'index';
 }
 function clave_sin_ver(route, get) { const g = Object.assign({}, get); delete g.ver; return route + '?' + http_build_query(g); }
 
@@ -272,7 +277,11 @@ function pintar(method, post, extra) {
         if (page.mount) page.mount(app, ctx);
         window.scrollTo(0, 0);
     } catch (e) {
-        if (e instanceof NARedirect) { ir(e.ruta); return; }
+        if (e instanceof NARedirect) {
+            // Sin sesión: se recuerda a dónde iba (p. ej. el enlace de un correo) para llevarlo ahí tras entrar
+            if (/^login(\?|$)/.test(e.ruta) && route !== 'login' && route !== 'index') { try { window.sessionStorage.setItem('novedapp.destino', route + (query ? '?' + query : '')); } catch (x) { /* nada */ } }
+            ir(e.ruta); return;
+        }
         console.error(e);
         app.innerHTML = '<main class="container"><div class="alert alert--error">Ocurrió un error al mostrar la página: ' + h(e.message) + '</div></main>';
     }
