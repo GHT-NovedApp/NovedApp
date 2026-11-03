@@ -259,7 +259,7 @@
         </div>
       </div>
       <div id="adjunto-container" class="hidden nn-x27">
-        <input type="file" name="adjunto" class="form-control nn-x28" accept="image/*,.pdf,.xlsx,.docx">
+        <input type="file" name="adjunto" class="form-control nn-x28" accept="image/*,.pdf,.xlsx,.docx" multiple>
       </div>
       <div id="correo-container" class="hidden nn-x27">
         <input type="text" name="correo_copia" class="form-control nn-x29" placeholder="email@ejemplo.com; otro@ejemplo.com">
@@ -843,7 +843,14 @@
         // 'reporte' = informativo sin respuesta requerida, 'abierta' = requiere atencion
         const es_informativa = cat.requiere_respuesta !== undefined && cat.requiere_respuesta === false;
         const estado = es_informativa ? 'reporte' : 'abierta';
+        // Adjuntos reales (solo con backend): se validan antes de reservar el ID para no gastar numeración si hay error
+        const archivos = be_activo() ? NA_ARCHIVOS.slice() : [];
+        if (archivos.length) {
+            const err_adj = be_validar_adjuntos(archivos);
+            if (err_adj) return { render: true, error_info: err_adj };
+        }
         const nuevo_id = storage_nuevo_id();
+        const adjuntos_pares = archivos.map(f => ({ descriptor: be_descriptor_adjunto(nuevo_id, f), file: f }));
 
         // Destinatarios seleccionados en el formulario (JSON del campo oculto)
         let destinatarios; try { destinatarios = JSON.parse(T(P.destinatarios_json ?? '[]')); } catch (e) { destinatarios = null; }
@@ -884,13 +891,14 @@
                 fecha: date('Y-m-d H:i'),
                 tipo: 'reporte',
                 mensaje: T(P.descripcion ?? '(Sin descripcion)'),
-                adjuntos: [],
+                adjuntos: adjuntos_pares.map(p => p.descriptor),
             }],
             resuelto_por: null,
             fecha_resolucion: null,
         };
 
         storage_guardar_novedad(nueva);
+        if (adjuntos_pares.length) be_subir_adjuntos(nuevo_id, adjuntos_pares);   // después de guardar: Storage exige que la novedad exista
         // Siempre notificar — storage_notificar_respondentes agrega admin/torre aunque usuarios_resp esté vacío
         storage_notificar_respondentes(nueva);
         return { redirect: 'detalle_novedad?id=' + encodeURIComponent(nuevo_id) + '&nuevo=1' };

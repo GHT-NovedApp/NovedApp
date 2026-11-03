@@ -127,7 +127,9 @@ function detalle_html(novedad, parcial, nuevo) {
             '<div style="flex:1;background:' + bg + ';border-radius:0 8px 8px 8px;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.06)"><div class="dn-x22">' +
             '<strong class="dn-x23">' + h(m.nombre) + '</strong> <span class="dn-x24">' + (tipo_label[m.tipo] || 'Mensaje') + '</span> <span class="dn-x18">' + h(m.fecha) + '</span></div>' +
             '<p class="dn-x25">' + nl2br_h(m.mensaje) + '</p>' +
-            ((m.adjuntos || []).length ? '<div class="dn-x26">' + m.adjuntos.map(a => '<span class="dn-x27">Adjunto: ' + h(a) + '</span>').join('') + '</div>' : '') + '</div></div>';
+            ((m.adjuntos || []).length ? '<div class="dn-x26">' + m.adjuntos.map(a => (a && typeof a === 'object')
+                ? '<a href="#" class="dn-x27" data-adjunto="' + h(a.ruta) + '" title="Abrir el archivo">&#128206; ' + h(a.nombre) + (a.tamano ? ' (' + h(be_tamano(a.tamano)) + ')' : '') + '</a>'
+                : '<span class="dn-x27">Adjunto: ' + h(a) + '</span>').join('') + '</div>' : '') + '</div></div>';
     });
 
     // Acciones según estado y perfil

@@ -1,0 +1,13 @@
+{
+  "name": "novedapp-carga-inicial",
+  "private": true,
+  "type": "module",
+  "description": "Carga inicial de NovedApp en Supabase (catálogos, usuarios con Auth, novedades y notificaciones).",
+  "scripts": {
+    "simular": "node cargar.mjs --simular",
+    "cargar": "node cargar.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.57.4"
+  }
+}

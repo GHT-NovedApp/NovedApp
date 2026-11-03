@@ -16,6 +16,7 @@ function sesion_guardar() {
     try { window.sessionStorage.setItem(SESION_KEY, JSON.stringify(SESSION)); } catch (e) { /* sin almacenamiento: queda en memoria */ }
 }
 function sesion_destruir() {
+    if (typeof be_cerrar === 'function') be_cerrar();   // modo Supabase: cierra la sesión de Auth y vacía la caché
     SESSION = {};
     try { window.sessionStorage.removeItem(SESION_KEY); } catch (e) { /* nada */ }
 }

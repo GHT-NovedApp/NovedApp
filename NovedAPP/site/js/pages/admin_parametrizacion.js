@@ -159,6 +159,7 @@
                 '<div class="pz-field"><label for="u-usuario">Usuario <span class="req">*</span></label><input type="text" id="u-usuario" name="usuario" maxlength="30" required placeholder="eai.manuelita"><small id="u-usuario-ayuda" class="pz-help" hidden>No se puede cambiar: ya tiene novedades asociadas.</small></div>' +
                 '<div class="pz-field" id="u-clave-wrap"><label for="u-clave">Contraseña inicial <span class="req">*</span></label><input type="password" id="u-clave" name="password" minlength="6" maxlength="72" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></div>' +
                 '<div class="pz-field pz-field--full"><label for="u-nombre">Nombre completo <span class="req">*</span></label><input type="text" id="u-nombre" name="nombre" maxlength="80" required placeholder="Nombre y apellido"></div>' +
+                '<div class="pz-field pz-field--full"><label for="u-correo">Correo electrónico</label><input type="email" id="u-correo" name="correo" maxlength="200" autocomplete="off" placeholder="nombre@empresa.com"><small class="pz-help">Opcional. Se usa solo para enviarle los avisos de novedades.</small></div>' +
                 '</div></fieldset>' +
                 '<fieldset class="pz-group"><legend>Rol en la empresa</legend>' +
                 '<p class="pz-group__hint">El cargo real de la persona y dónde trabaja. No define lo que puede hacer en NovedApp.</p><div class="pz-grid">' +
@@ -196,7 +197,7 @@
             Object.keys(usuarios).forEach(k => {
                 const u = usuarios[k];
                 USUARIOS[k] = {
-                    nombre: u.nombre, cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil,
+                    nombre: u.nombre, correo: u.correo || '', cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil,
                     param: !empty_(u.puede_parametrizar), usuario_fijo: bloqueados.includes(k), privilegiado: ['administrador', 'torre_control'].includes(u.perfil),
                 };
             });
@@ -243,6 +244,7 @@
                 $('u-usuario-ayuda').hidden = !(u && u.usuario_fijo);
                 $('u-clave-wrap').hidden = !!clave; $('u-clave').required = !clave; $('u-clave').value = '';
                 $('u-nombre').value = b.nombre !== undefined ? b.nombre : (u ? u.nombre : '');
+                $('u-correo').value = b.correo !== undefined ? b.correo : (u ? u.correo : '');
                 $('u-cargo').value = b.rol_organizacional !== undefined ? b.rol_organizacional : (u ? u.cargo : '');
                 const actor = b.tipo_actor !== undefined ? b.tipo_actor : (u ? u.tipo_actor : '');
                 $('u-actor').value = actor;

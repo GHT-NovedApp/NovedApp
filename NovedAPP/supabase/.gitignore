@@ -1,0 +1,9 @@
+# Nunca al repositorio: claves temporales generadas por la carga, variables de entorno y dependencias
+seed/credenciales.local.csv
+seed/node_modules/
+seed/package-lock.json
+.env
+.env.*
+functions/deno.lock
+.temp/
+seed/seed.completo.local.js

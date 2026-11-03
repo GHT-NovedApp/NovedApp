@@ -17,11 +17,18 @@ Aplicación 100 % HTML + CSS + JavaScript, sin PHP, Apache, base de datos ni ree
 | `site/js/pages/` | Una pantalla por archivo (tableros, detalle, nueva novedad, parametrización) |
 | `site/css/`, `site/assets/` | Estilos e imagen originales |
 
-## Datos y límites de la versión estática
+## Backend (Supabase)
+
+La app puede funcionar con un backend real en Supabase: Postgres con seguridad por filas, inicio de sesión con Supabase Auth, adjuntos en Storage y correos de aviso con Resend. Todo vive en [`supabase/`](supabase/) (migraciones, funciones y carga inicial); la guía de puesta en marcha está en [`supabase/README.md`](supabase/README.md).
+
+- Se activa con `url` y `key` en `site/js/supabase-config.js`. Con `url` vacío, la app vuelve al modo demostración de abajo.
+- **No publiques en `main` con `url` configurado hasta haber aplicado las migraciones y la carga inicial**: sin ellas el login no podrá conectar.
+
+## Datos y límites del modo demostración (sin backend)
 
 - Los datos se guardan en el **localStorage del navegador** (sembrados desde `seed.js` la primera vez). No se comparten entre personas ni dispositivos. El pie de página tiene «Restablecer datos de demostración».
 - La sesión y las contraseñas se validan en el navegador: **no son seguridad real**. No introduzcas datos reales o sensibles.
-- Los adjuntos no se almacenan (igual que en la versión PHP, solo se guardaba el nombre).
+- Los adjuntos no se almacenan (igual que en la versión PHP, solo se guardaba el nombre). Con backend sí se guardan.
 
 ## Publicar
 

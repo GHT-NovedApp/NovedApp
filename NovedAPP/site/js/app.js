@@ -84,8 +84,8 @@ function header_html(ruta) {
 }
 function footer_html() {
     return '</main><footer class="site-footer"><span>&copy; ' + date('Y') + ' Sistema de Gestión de Novedades Operativas</span>' +
-        ' · <span>Demo estática: los datos se guardan solo en este navegador.</span> ' +
-        '<a href="#" data-restablecer="1">Restablecer datos de demostración</a></footer>';
+        (be_activo() ? '' : ' · <span>Demo estática: los datos se guardan solo en este navegador.</span> ' +
+            '<a href="#" data-restablecer="1">Restablecer datos de demostración</a>') + '</footer>';
 }
 
 function notif_refrescar() {
@@ -183,7 +183,7 @@ NA.pages.login = {
         if (!error && ctx.get.error === 'inactivo') error = 'Tu cuenta ha sido desactivada.';
         const usr = (ctx.extra && ctx.extra.usuario) || '';
         const sub = 'font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;margin:.55rem 0 .2rem';
-        const hints = LOGIN_FILAS.map(([t, filas]) => '<div style="' + sub + '">' + t + '</div>' +
+        const hints = be_activo() ? '' : LOGIN_FILAS.map(([t, filas]) => '<div style="' + sub + '">' + t + '</div>' +
             filas.map(([a, b]) => '<div class="login-hint__row"><span>' + a + '</span><code>' + b + '</code></div>').join('')).join('');
         return '<div class="login-wrapper"><div class="login-card"><div class="login-logo">' +
             '<img src="assets/logo_ght.jpeg" alt="GHT Growers Hub Trading" style="height:56px;width:auto;object-fit:contain;display:block;margin:0 auto .75rem;">' +
@@ -194,10 +194,32 @@ NA.pages.login = {
             '<div class="login-form__group"><label for="password">Contraseña</label>' +
             '<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••"></div>' +
             '<button type="submit" class="login-form__submit">Ingresar</button></form>' +
-            '<div class="login-hint"><div class="login-hint__title">Usuarios de prueba</div>' + hints + '</div>' +
-            '<p style="font-size:.7rem;color:#94a3b8;margin:.9rem 0 0;text-align:center">Demo estática (GitHub Pages): los datos se guardan solo en este navegador. ' +
-            '<a href="#" data-restablecer="1">Restablecer datos</a></p>' +
+            (be_activo() ? '<p style="font-size:.75rem;color:#94a3b8;margin:1rem 0 0;text-align:center">¿Olvidaste tu contraseña? Pídele al administrador que la restablezca.</p>' :
+                '<div class="login-hint"><div class="login-hint__title">Usuarios de prueba</div>' + hints + '</div>' +
+                '<p style="font-size:.7rem;color:#94a3b8;margin:.9rem 0 0;text-align:center">Demo estática (GitHub Pages): los datos se guardan solo en este navegador. ' +
+                '<a href="#" data-restablecer="1">Restablecer datos</a></p>') +
             '</div></div>';
+    },
+    /** Con Supabase la entrada es asíncrona (Auth): el formulario se gestiona aquí y no con el enrutador. */
+    mount(raiz) {
+        if (!be_activo()) return;
+        const form = raiz.querySelector('form'); if (!form) return;
+        form.setAttribute('data-no-router', '1');
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            const boton = form.querySelector('button[type=submit]'), caja = raiz.querySelector('.login-card');
+            const campoUsuario = form.querySelector('#usuario'), campoClave = form.querySelector('#password');
+            const usuario = trim(campoUsuario.value), clave = campoClave.value;
+            boton.disabled = true; boton.textContent = 'Ingresando…';
+            let res;
+            try { res = await be_login(usuario, clave); } catch (err) { console.error(err); res = { ok: false, error: 'No se pudo conectar con el servidor. Intenta de nuevo.' }; }
+            if (res.ok) { ir('index'); return; }
+            boton.disabled = false; boton.textContent = 'Ingresar';
+            let al = caja.querySelector('.alert--error');
+            if (!al) { al = document.createElement('div'); al.className = 'alert alert--error'; al.setAttribute('role', 'alert'); caja.insertBefore(al, form); }
+            al.textContent = res.error;
+            campoClave.value = ''; campoClave.focus();
+        });
     },
     post(ctx, d) {
         const user = trim(d.usuario), pass = trim(d.password), usuarios = usuarios_todos();
@@ -264,11 +286,18 @@ window.addEventListener('hashchange', () => {
 });
 
 // ── Formularios: GET → cambia la URL; POST → ejecuta page.post y repinta ─────────────────────────────────────────────────
+/** Archivos elegidos en el último formulario enviado: la cadena de datos solo lleva el nombre, así que los binarios se guardan aparte. */
+let NA_ARCHIVOS = [];
 function datos_formulario(form, submitter) {
     let fd;
     try { fd = submitter ? new FormData(form, submitter) : new FormData(form); } catch (e) { fd = new FormData(form); }
     const usp = new URLSearchParams();
-    fd.forEach((v, k) => usp.append(k, (typeof File !== 'undefined' && v instanceof File) ? v.name : v));
+    NA_ARCHIVOS = [];
+    fd.forEach((v, k) => {
+        const esArchivo = typeof File !== 'undefined' && v instanceof File;
+        if (esArchivo && v.size > 0) NA_ARCHIVOS.push(v);
+        usp.append(k, esArchivo ? v.name : v);
+    });
     return usp.toString();
 }
 document.addEventListener('submit', e => {
@@ -329,5 +358,18 @@ document.addEventListener('keydown', e => {
 });
 
 // ══ Arranque ══════════════════════════════════════════════════════════════════════════════════════════════════════════
-function na_iniciar() { sesion_cargar(); pintar('GET', {}, null); }
+async function na_iniciar() {
+    sesion_cargar();
+    if (be_configurado()) {
+        document.getElementById('app').innerHTML = '<main class="container"><p style="padding:2rem;text-align:center;color:#64748b">Conectando con el servidor…</p></main>';
+        try { await be_arrancar(); }
+        catch (e) {
+            console.error(e);
+            document.getElementById('app').innerHTML = '<main class="container"><div class="alert alert--error" role="alert">No se pudo conectar con el servidor: ' + h(be_mensaje_error(e)) +
+                '. <a href="" onclick="location.reload();return false">Reintentar</a></div></main>';
+            return;
+        }
+    }
+    pintar('GET', {}, null);
+}
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', na_iniciar); else na_iniciar();

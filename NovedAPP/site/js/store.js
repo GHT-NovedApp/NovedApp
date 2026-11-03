@@ -27,6 +27,7 @@ function db_ls() { try { return window.localStorage; } catch (e) { return null; 
 
 /** Lee una colección (copia profunda). Si no existe todavía, la siembra con los datos originales. */
 function db_leer(nombre) {
+    if (typeof be_activo === 'function' && be_activo()) return be_leer(nombre);   // modo Supabase: lee de la caché del servidor
     const k = NA_DB_PREFIX + nombre, ls = db_ls();
     let raw = null;
     try { raw = ls ? ls.getItem(k) : null; } catch (e) { raw = null; }
@@ -42,6 +43,7 @@ function db_leer(nombre) {
     return v;
 }
 function db_escribir(nombre, valor) {
+    if (typeof be_activo === 'function' && be_activo()) return be_escribir(nombre, valor);   // modo Supabase: envía solo lo que cambió
     const k = NA_DB_PREFIX + nombre, raw = JSON.stringify(valor), ls = db_ls();
     NA_DB_MEM[k] = raw;
     try { if (ls) ls.setItem(k, raw); } catch (e) { /* cuota o bloqueo: queda en memoria durante la sesión */ return false; }
@@ -115,7 +117,7 @@ const PERMISOS_SISTEMA = {
 function usuarios_escribir(todos) { return db_escribir('usuarios', todos); }
 
 function usuarios_normalizar(u) {
-    return Object.assign({ rol_organizacional: '', puede_parametrizar: false, activo: true, tipo_actor: '', organizacion: '', fecha_creacion: '' }, u);
+    return Object.assign({ rol_organizacional: '', puede_parametrizar: false, activo: true, tipo_actor: '', organizacion: '', fecha_creacion: '', correo: '' }, u);
 }
 /** Todos los usuarios, clave = nombre de usuario. */
 function usuarios_todos() {
@@ -155,6 +157,7 @@ function usuarios_guardar(inp, original, quien_edita) {
     const cargo = trim(String(inp.rol_organizacional ?? '').replace(/\s+/g, ' '));
     const actor = trim(inp.tipo_actor);
     const org = trim(inp.organizacion);
+    const correo = trim(inp.correo ?? '').toLowerCase();
     let perfil = String(inp.perfil ?? '');
     if (perfil === '' && !es_admin && original !== null) {
         perfil = String((usuarios_obtener(original) || {}).perfil || '');   // el select va deshabilitado para quien no es administrador
@@ -165,6 +168,8 @@ function usuarios_guardar(inp, original, quien_edita) {
     if (actor === '') return [false, 'Selecciona el tipo de actor.'];
     if (org === '') return [false, 'Selecciona la organización o finca.'];
     if (!PERMISOS_SISTEMA[perfil]) return [false, 'Selecciona los permisos del sistema.'];
+    if (correo !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return [false, 'El correo no tiene un formato válido.'];
+    if (correo.length > 200) return [false, 'El correo no puede superar los 200 caracteres.'];
 
     const todos = usuarios_todos();
     const previo = original !== null ? (todos[original] || null) : null;
@@ -190,15 +195,17 @@ function usuarios_guardar(inp, original, quien_edita) {
         if (err) return [false, err];
         todos[usuario] = {
             password_hash: password_hash(String(inp.password)),
+            _clave: String(inp.password),   // transitoria: en modo Supabase viaja a la Edge Function y no se guarda
+            correo,
             nombre, rol_organizacional: cargo, perfil, tipo_actor: actor, organizacion: org, activo: true,
             puede_parametrizar: parametriza, fecha_creacion: _fechaHoraSeg(),
         };
         return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» creado correctamente.`] : [false, 'No se pudo guardar el cambio en el navegador.'];
     }
     const nuevo = Object.assign({}, previo);
-    nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org;
+    nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org; nuevo.correo = correo;
     if (es_admin) { nuevo.perfil = perfil; nuevo.puede_parametrizar = parametriza; }
-    if (usuario !== original) delete todos[original];
+    if (usuario !== original) { delete todos[original]; nuevo._original = original; }   // _original: la Edge Function renombra la cuenta de Auth
     todos[usuario] = nuevo;
     return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» actualizado correctamente.`] : [false, 'No se pudo guardar el cambio en el navegador.'];
 }
@@ -211,6 +218,7 @@ function usuarios_cambiar_password(usuario, clave, quien_edita) {
     const err = usuarios_validar_clave_nueva(clave);
     if (err) return [false, err];
     todos[usuario].password_hash = password_hash(clave);
+    todos[usuario]._clave = clave;    // transitoria: en modo Supabase la aplica la Edge Function
     delete todos[usuario].password;   // deja de existir la clave en texto plano
     return usuarios_escribir(todos) ? [true, `Contraseña de «${usuario}» actualizada.`] : [false, 'No se pudo guardar el cambio.'];
 }
@@ -655,6 +663,7 @@ function storage_notificar_respondentes(novedad) {
         });
     });
     storage_escribir_notificaciones(notifs);
+    if (typeof be_notificar_correo === 'function') be_notificar_correo(novedad.id, 'nueva');
 }
 
 /** Notifica a los participantes de una novedad cuando hay un mensaje nuevo, excluyendo al autor. */
@@ -691,6 +700,7 @@ function storage_notificar_respuesta(novedad, autor_uid, evento) {
         }
     });
     storage_escribir_notificaciones(notifs);
+    if (typeof be_notificar_correo === 'function') be_notificar_correo(novedad.id, evento);
 }
 function storage_touch_novedad(id) {
     const todas = storage_leer_novedades();
@@ -713,7 +723,7 @@ function storage_notificaciones_usuario(usuario) {
 
 /** Todas las novedades (ejemplos + guardadas; las guardadas pisan a las de ejemplo con el mismo id), de la más reciente a la más antigua. */
 function storage_todas_las_novedades() {
-    const ejemplo = clone(NA_SEED.novedades_ejemplo || {});
+    const ejemplo = (typeof be_activo === 'function' && be_activo()) ? {} : clone(NA_SEED.novedades_ejemplo || {});   // con backend solo hay datos reales
     const todas = Object.assign({}, ejemplo, storage_leer_novedades());   // array_merge con claves de texto
     return Object.values(todas)
         .map((n, i) => [n, i])
@@ -737,6 +747,13 @@ function storage_catalogo_completo() {
     return r;
 }
 function storage_nuevo_id() {
+    // Con Supabase el servidor numera (cada usuario solo ve sus novedades, así que contar en el navegador repetiría números)
+    if (typeof be_activo === 'function' && be_activo()) {
+        const reservado = be_tomar_id();
+        if (reservado) return reservado;
+        console.warn('Sin ID reservado en el servidor: se usa uno local con sufijo aleatorio.');
+        return 'NOV-' + date('Ymd') + '-' + str_pad_left(Math.floor(Math.random() * 900) + 100, 3, '0');
+    }
     const todas = storage_leer_novedades();
     let num = Object.keys(todas).length + 1, id;
     do { id = 'NOV-' + date('Ymd') + '-' + str_pad_left(num, 3, '0'); num++; } while (todas[id]);
