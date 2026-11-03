@@ -1,16 +1,30 @@
-# Sistema de Gestión de Novedades Operativas — Demo estática
+# NovedApp — Sistema de Gestión de Novedades Operativas (versión estática)
 
-La demo compatible con GitHub Pages está en [`site/`](site/). No requiere PHP, Apache, base de datos ni configuración regional del servidor. La entrada es `site/index.html`; la interfaz y la lógica se cargan desde archivos estáticos relativos, sin parámetros de servidor ni reescrituras de URL.
+Aplicación 100 % HTML + CSS + JavaScript, sin PHP, Apache, base de datos ni reescrituras de URL. Se publica en GitHub Pages desde [`site/`](site/).
 
-Abre `site/index.html` o publica `site/` mediante GitHub Actions. El workflow del repositorio publica solamente esta carpeta y no incluye los PHP, catálogos ni archivos internos del prototipo.
+- **Entrada:** `site/index.html`. La navegación usa rutas dentro del hash (`index.html#/dashboard_admin?estado=abierta`), por lo que funciona en cualquier subruta de Pages (`https://usuario.github.io/repo/`) y también abriendo el archivo directamente.
+- **Funcionalidad conservada de la versión PHP:** inicio de sesión por usuario, tableros por permiso (administrador, torre de control, gestor, reportante) con KPIs, filtros, búsqueda, orden, paginación y exportación CSV, panel lateral de detalle, hilo de conversación (responder, replicar, resolver), notificaciones, registro de novedades con formulario dinámico, y toda la Parametrización (tipos de operación, tipologías, tipos de novedad, usuarios, permisos por capacidad y fincas/organizaciones) con las mismas validaciones y niveles de acceso (ninguno/ver/editar).
+- **Reglas de visibilidad por usuario:** idénticas a `includes/visibilidad.php` (verificadas contra el PHP original para los 26 usuarios de prueba).
 
-La aplicación de demostración permite consultar y filtrar novedades, crear reportes, responder, actualizar estados, exportar CSV y administrar tipos de novedad, tipologías, operaciones, organizaciones y usuarios de demostración. El panel del administrador incluye indicadores por estado, filtros combinables, ordenamiento, paginación de 25 registros y exportación de los resultados filtrados. Los datos se guardan en `localStorage` del navegador.
+## Estructura
 
-## Límites de la demo estática
+| Ruta | Contenido |
+|---|---|
+| `site/data/seed.js` | Datos iniciales (usuarios, organizaciones, novedades, catálogo de tipos de novedad, etc.), volcados del almacén JSON y de `data/*.php` originales |
+| `site/js/store.js` | Reglas de negocio y persistencia (equivale a `includes/*_store.php`, `storage.php`, `visibilidad.php`) |
+| `site/js/auth.js` | Sesión y permisos (`auth.php`, `permisos_store.php`) |
+| `site/js/app.js` | Enrutador, cabecera/pie, notificaciones, login y exportación |
+| `site/js/pages/` | Una pantalla por archivo (tableros, detalle, nueva novedad, parametrización) |
+| `site/css/`, `site/assets/` | Estilos e imagen originales |
 
-- El selector de perfil solo cambia la vista de demostración; no autentica ni protege información. Las credenciales y permisos no se validan en un servidor.
-- Los datos y catálogos son privados de ese navegador y no se sincronizan entre usuarios o dispositivos. Borrar los datos del navegador los elimina.
-- No hay notificaciones compartidas, correo, adjuntos, sesión segura ni almacenamiento centralizado.
-- No introduzcas datos reales, personales o sensibles.
+## Datos y límites de la versión estática
 
-La versión anterior basada en PHP se conserva fuera del directorio publicado como referencia. GitHub Pages no ejecuta sus archivos `.php` ni sus escrituras en `storage/`.
+- Los datos se guardan en el **localStorage del navegador** (sembrados desde `seed.js` la primera vez). No se comparten entre personas ni dispositivos. El pie de página tiene «Restablecer datos de demostración».
+- La sesión y las contraseñas se validan en el navegador: **no son seguridad real**. No introduzcas datos reales o sensibles.
+- Los adjuntos no se almacenan (igual que en la versión PHP, solo se guardaba el nombre).
+
+## Publicar
+
+En GitHub: **Settings → Pages → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` publica `NovedAPP/site` en cada push a `main`.
+
+La versión PHP original sigue disponible en el historial de git (commit `35ec5ec` y anteriores).

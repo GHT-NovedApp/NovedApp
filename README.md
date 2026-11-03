@@ -4,8 +4,8 @@
 
 **Abrir la demo publicada:** [https://ght-novedapp.github.io/NovedApp/](https://ght-novedapp.github.io/NovedApp/)
 
-El código fuente está en [`NovedAPP/site`](NovedAPP/site). Incluye panel de novedades y parametrización de catálogos de demostración, y guarda cambios en el almacenamiento local del navegador. El workflow publica el contenido de esa carpeta en la raíz del sitio; por eso la URL pública no lleva `/NovedAPP/site`. No necesita PHP, Apache, parámetros de servidor ni reescrituras de URL.
+El código fuente está en [`NovedAPP/site`](NovedAPP/site): migración completa de la aplicación PHP a HTML/JavaScript estático (tableros por permiso, filtros por usuario, parametrización, permisos, notificaciones, formulario dinámico y exportación). Ver [`NovedAPP/README.md`](NovedAPP/README.md). No necesita PHP, Apache, parámetros de servidor ni reescrituras de URL.
 
-Para habilitar el despliegue, en GitHub abre **Settings → Pages** y selecciona **GitHub Actions** como fuente. Después de subir cambios a la rama principal, el workflow publica el sitio. También puede abrirse `NovedAPP/site/index.html` directamente en un navegador moderno.
+Para habilitar el despliegue, en GitHub abre **Settings → Pages** y selecciona **GitHub Actions** como fuente. Después de subir cambios a `main`, el workflow publica el sitio.
 
-Los perfiles son selectores de demostración, no autenticación. Novedades y catálogos se guardan en el almacenamiento local del navegador: no se comparten entre personas ni dispositivos. No se deben introducir datos reales o sensibles. La versión PHP original se conserva en `NovedAPP/` como referencia y no se despliega.
+Los datos se guardan en el almacenamiento local del navegador (no se comparten entre personas ni dispositivos) y la sesión no es seguridad real: no introduzcas datos reales o sensibles. La versión PHP original queda en el historial de git.

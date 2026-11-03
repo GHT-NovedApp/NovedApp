@@ -1,6 +1,5 @@
 // js/confirmar.js — Confirmación con <dialog> para acciones destructivas.
-// Formularios: <form method="POST" data-confirm="Texto" data-confirm-title="Título"
-//                    data-confirm-ok="Eliminar" [data-confirm-style="primary"]>
+// Formularios: <form method="post" data-confirm="Texto" data-confirm-title="Título" data-confirm-ok="Eliminar" [data-confirm-style="primary"]>
 // Desde JS:    confirmarAccion({title, text, ok, style}, function () { ... });
 (function () {
     function crearDialogo() {
@@ -8,7 +7,7 @@
         d.className = 'confirm-dialog';
         d.setAttribute('aria-labelledby', 'cd-titulo');
         d.innerHTML =
-            '<form method="dialog">' +
+            '<form method="dialog" data-no-router>' +
             '<div class="confirm-dialog__body"><h3 id="cd-titulo"></h3><p id="cd-texto"></p></div>' +
             '<div class="confirm-dialog__actions">' +
             '<button type="submit" value="cancel" class="btn btn--outline btn--sm" autofocus>Cancelar</button>' +
@@ -19,7 +18,7 @@
     }
 
     window.confirmarAccion = function (opts, alConfirmar) {
-        if (typeof HTMLDialogElement === 'undefined') {
+        if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) {
             if (window.confirm(opts.text)) alConfirmar();
             return;
         }
@@ -37,16 +36,19 @@
         d.showModal();
     };
 
+    // Se registra ANTES que el enrutador (app.js): si pide confirmación, cancela el envío y lo reenvía al confirmar.
     document.addEventListener('submit', function (e) {
         var f = e.target;
         if (!f.matches || !f.matches('form[data-confirm]') || f.dataset.confirmado) return;
         e.preventDefault();
+        var enviador = e.submitter;
         window.confirmarAccion({
-            title: f.dataset.confirmTitle,
-            text: f.dataset.confirm,
-            ok: f.dataset.confirmOk,
-            style: f.dataset.confirmStyle
-        }, function () { f.dataset.confirmado = '1'; f.submit(); });
+            title: f.dataset.confirmTitle, text: f.dataset.confirm, ok: f.dataset.confirmOk, style: f.dataset.confirmStyle
+        }, function () {
+            f.dataset.confirmado = '1';
+            if (f.requestSubmit) f.requestSubmit(enviador || undefined); else f.submit();
+            setTimeout(function () { delete f.dataset.confirmado; }, 0);
+        });
     });
 
     // Aviso breve de confirmación o error (no bloquea)

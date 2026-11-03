@@ -1,0 +1,661 @@
+/* js/pages/admin_parametrizacion.js — Pantallas de Parametrización:
+ *   admin_usuarios, admin_permisos, admin_organizaciones, admin_operaciones, admin_tipologias, admin_panel
+ * (equivalen a pages/admin_*.php; el JS inline de cada PHP pasa a mount()). Todo va dentro de una función para no
+ * contaminar el ámbito global compartido con las demás páginas. */
+(function () {
+    'use strict';
+
+    // ── Utilidades locales ───────────────────────────────────────────────────────────────────────────────────────────
+    /** (int) de PHP sobre un valor de formulario; null si viene vacío o ausente. */
+    function id_o_null(v) {
+        if (v === undefined || v === null || v === '') return null;
+        return parseInt(v, 10) || 0;
+    }
+    /** Lee y borra de la sesión un borrador de formulario ($_SESSION['form_x']). */
+    function borrador_tomar(clave) {
+        const b = SESSION[clave] || null;
+        delete SESSION[clave];
+        sesion_guardar();
+        return b;
+    }
+    function borrador_poner(clave, datos) {
+        SESSION[clave] = datos;
+        sesion_guardar();
+    }
+    function sin_claves(obj, claves) {
+        const r = {};
+        Object.keys(obj || {}).forEach(k => { if (!claves.includes(k)) r[k] = obj[k]; });
+        return r;
+    }
+    function cerrar_dialogo(d) { if (d && typeof d.close === 'function') d.close(); else if (d) d.removeAttribute('open'); }
+    const SVG_LUPA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+
+    // Estado que render() deja para mount() (lo que en PHP se imprimía dentro del <script> inline)
+    const ESTADO = { usuarios: null, organizaciones: null, operaciones: null, tipologias: null };
+
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    // admin_panel.php — redirección (Administración se fusionó en Parametrización)
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    NA.pages.admin_panel = {
+        title: 'Parametrización',
+        render(ctx) {
+            redirigir((ctx.get.s || '') === 'fincas' ? 'admin_organizaciones' : 'admin_usuarios');
+        },
+    };
+
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    // admin_usuarios.php
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    NA.pages.admin_usuarios = {
+        title: 'Parametrización — Usuarios',
+        css: ['dashboard.css', 'parametrizacion.css'],
+
+        post(ctx, d) {
+            verificar_parametrizacion('usuarios');
+            const yo = { usuario: SESSION.usuario, perfil: SESSION.perfil };
+            const accion = d.accion || '';
+            const usuario = trim(d.usuario_original || '');
+            let ok, texto;
+            if (accion === 'guardar') {
+                const original = usuario !== '' ? usuario : null;
+                const previo = original !== null ? usuarios_obtener(original) : null;
+                const actor = trim(d.tipo_actor || '');
+                const org = trim(d.organizacion || '');
+                // La organización debe estar registrada y activa para ese tipo de actor (o ser la que el usuario ya tenía)
+                const validas = (organizaciones_por_tipo_activas()[actor] || []).map(o => o.nombre);
+                const sin_cambio = previo && previo.tipo_actor === actor && previo.organizacion === org;
+                if (actor !== '' && org !== '' && !validas.includes(org) && !sin_cambio) {
+                    [ok, texto] = [false, 'La organización elegida no está registrada o activa para ese tipo de actor.'];
+                } else {
+                    [ok, texto] = usuarios_guardar(d, original, yo);
+                }
+                flash_poner('usuarios', ok, texto);
+                if (!ok) borrador_poner('form_usuarios', sin_claves(d, ['password', 'csrf']));
+            } else if (accion === 'password') {
+                [ok, texto] = usuarios_cambiar_password(usuario, String(d.password || ''), yo);
+                flash_poner('usuarios', ok, texto);
+            } else if (accion === 'estado') {
+                [ok, texto] = usuarios_cambiar_estado(usuario, yo);
+                flash_poner('usuarios', ok, texto);
+            }
+            return { redirect: 'admin_usuarios' };
+        },
+
+        render() {
+            verificar_parametrizacion('usuarios');
+            const yo = { usuario: SESSION.usuario, perfil: SESSION.perfil };
+            const soy_admin = yo.perfil === 'administrador';
+            const flash = flash_tomar('usuarios');
+            const borrador = borrador_tomar('form_usuarios');
+            ESTADO.usuarios = { borrador };
+
+            const usuarios = usuarios_todos();
+            const tipos_actor = organizaciones_tipos_actor();
+            const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
+
+            let filas = '';
+            Object.keys(usuarios).forEach(k => {
+                const u = usuarios[k];
+                const activo = !empty_(u.activo);
+                const es_yo = k === yo.usuario;
+                const puedo_tocar = soy_admin || !['administrador', 'torre_control'].includes(u.perfil);
+                const buscable = mb_strtolower(u.nombre + ' ' + k + ' ' + u.rol_organizacional + ' ' + u.organizacion + ' ' + u.tipo_actor);
+                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-activo="' + (activo ? 1 : 0) + '">' +
+                    '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
+                    '<code class="pz-user">' + h(k) + '</code></td>' +
+                    '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
+                    '<td><span class="pz-org">' + h(u.organizacion || '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span></td>' +
+                    '<td>' + badge_permiso(u.perfil) +
+                    (u.perfil === 'torre_control' && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
+                    '<td><span class="pz-badge pz-estado ' + (activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></td><td>';
+                if (puedo_tocar) {
+                    filas += '<div class="pz-actions">' +
+                        '<button type="button" class="pz-btn" data-editar="' + h(k) + '" aria-label="Editar ' + h(u.nombre) + '">Editar</button>' +
+                        '<button type="button" class="pz-btn" data-clave="' + h(k) + '" aria-label="Cambiar contraseña de ' + h(u.nombre) + '">Contraseña</button>';
+                    if (!es_yo) {
+                        filas += '<form method="post"' +
+                            (activo ? ' data-confirm-title="Inactivar usuario" data-confirm="' + h(u.nombre + ' (' + k + ')') + ' no podrá iniciar sesión hasta que lo vuelvas a activar. Sus novedades se conservan." data-confirm-ok="Inactivar"' : '') + '>' +
+                            '<input type="hidden" name="accion" value="estado">' +
+                            '<input type="hidden" name="usuario_original" value="' + h(k) + '">' +
+                            '<button type="submit" class="pz-btn ' + (activo ? 'pz-btn--warn' : '') + '">' + (activo ? 'Inactivar' : 'Activar') + '</button></form>';
+                    }
+                    filas += '</div>';
+                } else {
+                    filas += '<span class="pz-empty">Solo un administrador</span>';
+                }
+                filas += '</td></tr>';
+            });
+
+            const optsPermiso = Object.keys(PERMISOS_SISTEMA).map(k => '<option value="' + k + '">' + h(PERMISOS_SISTEMA[k].label) + '</option>').join('');
+            const optsActor = tipos_actor.map(t => '<option value="' + h(t) + '">' + h(t) + '</option>').join('');
+            const optsCargos = cargos.map(c => '<option value="' + h(c) + '">').join('');
+            const cardsPerm = Object.keys(PERMISOS_SISTEMA).map(k =>
+                '<label class="pz-perm-card"><input type="radio" name="perfil" value="' + k + '" required>' +
+                '<span class="pz-perm-card__body">' + badge_permiso(k) + '<span class="pz-perm-card__desc">' + h(PERMISOS_SISTEMA[k].desc) + '</span></span></label>').join('');
+
+            return '<div class="card">' + parametrizacion_tabs('usuarios') + flash_mostrar(flash) +
+                '<div class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
+                '<input type="search" id="pz-buscar" aria-label="Buscar usuarios" placeholder="Buscar por nombre, usuario, cargo u organización…"></div>' +
+                '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
+                '<select id="pz-f-estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="1">Activos</option><option value="0">Inactivos</option></select>' +
+                '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nuevo usuario</button></div>' +
+                '<p class="pz-count" id="pz-count" aria-live="polite"></p>' +
+                '<div class="table-wrap"><table class="pz-table" id="pz-tabla"><caption class="visually-hidden">Usuarios del sistema</caption>' +
+                '<thead><tr><th scope="col">Usuario</th><th scope="col">Rol en la empresa</th><th scope="col">Organización</th><th scope="col">Permisos del sistema</th><th scope="col">Estado</th>' +
+                '<th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table>' +
+                '<p class="pz-empty-msg" id="pz-vacio" hidden>Ningún usuario coincide con los filtros.</p></div></div>' +
+
+                // Diálogo: crear / editar usuario
+                '<dialog class="pz-dialog" id="dlg-usuario" aria-labelledby="dlg-usuario-titulo">' +
+                '<form method="post" id="form-usuario" autocomplete="off">' +
+                '<input type="hidden" name="accion" value="guardar"><input type="hidden" name="usuario_original" id="u-original" value="">' +
+                '<header class="pz-dialog__head"><h2 id="dlg-usuario-titulo">Nuevo usuario</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
+                '<div class="pz-dialog__body">' +
+                '<fieldset class="pz-group"><legend>Cuenta</legend><div class="pz-grid">' +
+                '<div class="pz-field"><label for="u-usuario">Usuario <span class="req">*</span></label><input type="text" id="u-usuario" name="usuario" maxlength="30" required placeholder="eai.manuelita"><small id="u-usuario-ayuda" class="pz-help" hidden>No se puede cambiar: ya tiene novedades asociadas.</small></div>' +
+                '<div class="pz-field" id="u-clave-wrap"><label for="u-clave">Contraseña inicial <span class="req">*</span></label><input type="password" id="u-clave" name="password" minlength="6" maxlength="72" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></div>' +
+                '<div class="pz-field pz-field--full"><label for="u-nombre">Nombre completo <span class="req">*</span></label><input type="text" id="u-nombre" name="nombre" maxlength="80" required placeholder="Nombre y apellido"></div>' +
+                '</div></fieldset>' +
+                '<fieldset class="pz-group"><legend>Rol en la empresa</legend>' +
+                '<p class="pz-group__hint">El cargo real de la persona y dónde trabaja. No define lo que puede hacer en NovedApp.</p><div class="pz-grid">' +
+                '<div class="pz-field pz-field--full"><label for="u-cargo">Cargo <span class="pz-opt">(opcional)</span></label>' +
+                '<input type="text" id="u-cargo" name="rol_organizacional" maxlength="80" list="lista-cargos" placeholder="Analista SST, Coordinador logístico…">' +
+                '<datalist id="lista-cargos">' + optsCargos + '</datalist></div>' +
+                '<div class="pz-field"><label for="u-actor">Tipo de actor <span class="req">*</span></label>' +
+                '<select id="u-actor" name="tipo_actor" required><option value="">Seleccione…</option>' + optsActor + '</select></div>' +
+                '<div class="pz-field"><label for="u-org">Organización / Finca <span class="req">*</span></label>' +
+                '<select id="u-org" name="organizacion" required disabled><option value="">Primero elige el tipo de actor</option></select>' +
+                '<small class="pz-help"><a href="' + R('admin_organizaciones') + '">¿No aparece? Créala en Fincas y Organizaciones</a></small></div>' +
+                '</div></fieldset>' +
+                '<fieldset class="pz-group" id="u-permisos-group"><legend>Permisos del sistema</legend>' +
+                '<p class="pz-group__hint" id="u-permisos-hint">Qué puede hacer la persona dentro de la aplicación.</p>' +
+                '<div class="pz-perms">' + cardsPerm + '</div>' +
+                '<label class="pz-check" id="u-param-wrap" hidden><input type="checkbox" name="puede_parametrizar" value="1" id="u-param"> Permitir que esta cuenta de Torre de Control parametrice (usuarios, organizaciones y catálogos)</label>' +
+                '</fieldset></div>' +
+                '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
+                '<button type="submit" class="btn btn--primary btn--sm" id="u-guardar">Guardar</button></footer></form></dialog>' +
+
+                // Diálogo: cambiar contraseña
+                '<dialog class="pz-dialog pz-dialog--sm" id="dlg-clave" aria-labelledby="dlg-clave-titulo">' +
+                '<form method="post" autocomplete="off"><input type="hidden" name="accion" value="password"><input type="hidden" name="usuario_original" id="c-usuario" value="">' +
+                '<header class="pz-dialog__head"><h2 id="dlg-clave-titulo">Cambiar contraseña</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
+                '<div class="pz-dialog__body"><p class="pz-group__hint" id="c-texto"></p>' +
+                '<div class="pz-field"><label for="c-clave">Nueva contraseña <span class="req">*</span></label><input type="password" id="c-clave" name="password" minlength="6" maxlength="72" required autocomplete="new-password" placeholder="Mínimo 6 caracteres"></div></div>' +
+                '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
+                '<button type="submit" class="btn btn--primary btn--sm">Restablecer contraseña</button></footer></form></dialog>';
+        },
+
+        mount() {
+            const usuarios = usuarios_todos();
+            const bloqueados = usuarios_con_historial(Object.keys(usuarios));
+            const USUARIOS = {};
+            Object.keys(usuarios).forEach(k => {
+                const u = usuarios[k];
+                USUARIOS[k] = {
+                    nombre: u.nombre, cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil,
+                    param: !empty_(u.puede_parametrizar), usuario_fijo: bloqueados.includes(k), privilegiado: ['administrador', 'torre_control'].includes(u.perfil),
+                };
+            });
+            const ORGS = organizaciones_por_tipo_activas();
+            const SOY_ADMIN = SESSION.perfil === 'administrador';
+            const BORRADOR = ESTADO.usuarios && ESTADO.usuarios.borrador;
+
+            const dlgU = document.getElementById('dlg-usuario'), dlgC = document.getElementById('dlg-clave');
+            const $ = id => document.getElementById(id);
+
+            document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(b.closest('dialog'))));
+            [dlgU, dlgC].forEach(d => d.addEventListener('click', e => { if (e.target === d) cerrar_dialogo(d); }));
+
+            function cargarOrgs(actor, seleccionada) {
+                const sel = $('u-org'), lista = (ORGS[actor] || []).slice();
+                sel.innerHTML = '';
+                if (!actor) { sel.disabled = true; sel.innerHTML = '<option value="">Primero elige el tipo de actor</option>'; return; }
+                sel.disabled = false;
+                const o0 = document.createElement('option'); o0.value = ''; o0.textContent = lista.length ? 'Seleccione…' : 'No hay organizaciones activas para este actor'; sel.appendChild(o0);
+                const nombres = lista.map(o => o.nombre);
+                if (seleccionada && nombres.indexOf(seleccionada) === -1) lista.unshift({ nombre: seleccionada, ubicacion: '', actual: true });
+                lista.forEach(o => {
+                    const op = document.createElement('option'); op.value = o.nombre;
+                    op.textContent = o.nombre + (o.ubicacion ? ' · ' + o.ubicacion : '') + (o.actual ? ' (actual)' : '');
+                    if (o.nombre === seleccionada) op.selected = true;
+                    sel.appendChild(op);
+                });
+            }
+            $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); });
+
+            function actualizarParam() {
+                const tc = document.querySelector('input[name="perfil"][value="torre_control"]');
+                $('u-param-wrap').hidden = !(SOY_ADMIN && tc && tc.checked);
+            }
+            document.querySelectorAll('input[name="perfil"]').forEach(r => r.addEventListener('change', actualizarParam));
+
+            function abrirUsuario(clave, borrador) {
+                const u = clave ? USUARIOS[clave] : null, b = borrador || {};
+                $('dlg-usuario-titulo').textContent = clave ? 'Editar usuario' : 'Nuevo usuario';
+                $('u-guardar').textContent = clave ? 'Guardar cambios' : 'Crear usuario';
+                $('u-original').value = clave || '';
+                $('u-usuario').value = b.usuario !== undefined ? b.usuario : (clave || '');
+                $('u-usuario').readOnly = !!(u && u.usuario_fijo);
+                $('u-usuario-ayuda').hidden = !(u && u.usuario_fijo);
+                $('u-clave-wrap').hidden = !!clave; $('u-clave').required = !clave; $('u-clave').value = '';
+                $('u-nombre').value = b.nombre !== undefined ? b.nombre : (u ? u.nombre : '');
+                $('u-cargo').value = b.rol_organizacional !== undefined ? b.rol_organizacional : (u ? u.cargo : '');
+                const actor = b.tipo_actor !== undefined ? b.tipo_actor : (u ? u.tipo_actor : '');
+                $('u-actor').value = actor;
+                cargarOrgs(actor, b.organizacion !== undefined ? b.organizacion : (u ? u.organizacion : ''));
+                const perfil = b.perfil !== undefined ? b.perfil : (u ? u.perfil : '');
+                document.querySelectorAll('input[name="perfil"]').forEach(r => { r.checked = (r.value === perfil); r.disabled = !SOY_ADMIN; });
+                $('u-permisos-hint').textContent = SOY_ADMIN ? 'Qué puede hacer la persona dentro de la aplicación.' : 'Solo un administrador puede cambiar los permisos del sistema.';
+                $('u-param').checked = b.puede_parametrizar ? true : (u ? !!u.param : false);
+                actualizarParam();
+                dlgU.showModal();
+                $('u-usuario').focus();
+            }
+            $('pz-btn-nuevo').addEventListener('click', () => abrirUsuario(null));
+            document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrirUsuario(b.dataset.editar)));
+            document.querySelectorAll('[data-clave]').forEach(b => {
+                b.addEventListener('click', () => {
+                    const k = b.dataset.clave;
+                    $('c-usuario').value = k; $('c-clave').value = '';
+                    $('c-texto').textContent = 'Define una nueva contraseña para ' + USUARIOS[k].nombre + ' (' + k + '). La anterior dejará de funcionar.';
+                    dlgC.showModal(); $('c-clave').focus();
+                });
+            });
+
+            // Si el guardado falló, se reabre el formulario con lo que el usuario había escrito
+            if (BORRADOR) abrirUsuario(BORRADOR.usuario_original || null, BORRADOR);
+
+            // Filtros de la tabla
+            const filas = Array.prototype.slice.call(document.querySelectorAll('#pz-tabla tbody tr'));
+            function filtrar() {
+                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value;
+                let n = 0;
+                filas.forEach(tr => {
+                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e);
+                    tr.hidden = !ok; if (ok) n++;
+                });
+                $('pz-count').textContent = n + ' de ' + filas.length + ' usuarios';
+                $('pz-vacio').hidden = n !== 0;
+            }
+            ['pz-buscar', 'pz-f-permiso', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
+            filtrar();
+        },
+    };
+
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    // admin_permisos.php
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    NA.pages.admin_permisos = {
+        title: 'Parametrización — Permisos',
+        css: ['dashboard.css', 'admin_operaciones.css', 'parametrizacion.css'],
+
+        post(ctx, d) {
+            verificar_parametrizacion('permisos');
+            const editor = { perfil: SESSION.perfil, usuario: SESSION.usuario, marca: !!SESSION.puede_parametrizar };
+            const perfil = trim(d.perfil || '');
+            const cap = (d.cap && typeof d.cap === 'object' && !Array.isArray(d.cap)) ? d.cap : {};
+            const [ok, texto] = permisos_guardar(perfil, cap, editor);
+            flash_poner('permisos', ok, texto);
+            return { redirect: 'admin_permisos?abrir=' + encodeURIComponent(perfil).replace(/%20/g, '+') };
+        },
+
+        render(ctx) {
+            const puede_editar = verificar_parametrizacion('permisos');
+            const soy_admin = SESSION.perfil === 'administrador';
+            const flash = flash_tomar('permisos');
+            const ab = ctx.get.abrir;
+            const abrir = (typeof ab === 'string' && PERMISOS_SISTEMA[ab]) ? ab : '';
+
+            // Cuántas cuentas activas tiene cada permiso
+            const conteo = {};
+            Object.keys(PERMISOS_SISTEMA).forEach(k => { conteo[k] = 0; });
+            Object.values(usuarios_todos()).forEach(u => { if (!empty_(u.activo) && u.perfil in conteo) conteo[u.perfil]++; });
+
+            const mias = permisos_capacidades(SESSION.perfil);
+            const mi_marca = !!SESSION.puede_parametrizar;
+            let lista = '';
+            Object.keys(PERMISOS_SISTEMA).forEach(perfil => {
+                const info = PERMISOS_SISTEMA[perfil];
+                const caps = permisos_capacidades(perfil);
+                const meta = permisos_meta(perfil);
+                const editable = puede_editar && (soy_admin || !['administrador', 'torre_control'].includes(perfil));
+                let n_bool = 0, n_bool_on = 0, n_sec_on = 0, n_sec = 0;
+                Object.keys(CAPACIDADES).forEach(k => {
+                    const def = CAPACIDADES[k];
+                    if (def.tipo === 'bool') { n_bool++; if (caps[k] === true) n_bool_on++; }
+                    else { n_sec++; if (caps[k] !== 'ninguno') n_sec_on++; }
+                });
+                const protegidas = CAPACIDADES_PROTEGIDAS[perfil] || {};
+                const resumen = n_bool_on + ' de ' + n_bool + ' acciones · ' + n_sec_on + ' de ' + n_sec + ' secciones · ' + conteo[perfil] + ' usuarios activos';
+                const resumenAria = n_bool_on + ' de ' + n_bool + ' acciones, ' + n_sec_on + ' de ' + n_sec + ' secciones, ' + conteo[perfil] + ' usuarios activos';
+
+                let col1 = '';
+                Object.keys(CAPACIDADES_GRUPOS).forEach(gk => {
+                    if (gk === 'param') return;
+                    col1 += '<h3>' + h(CAPACIDADES_GRUPOS[gk]) + '</h3>';
+                    Object.keys(CAPACIDADES).forEach(clave => {
+                        const def = CAPACIDADES[clave];
+                        if (def.grupo !== gk) return;
+                        const protegida = clave in protegidas;
+                        const sin_poder = !soy_admin && editable && permisos_rango(caps[clave]) > permisos_rango(mias[clave] ?? false, mi_marca);
+                        const bloqueada = !editable || protegida || sin_poder;
+                        const nota = protegida ? 'Protegida: no se puede quitar.' : (sin_poder ? 'Tu permiso no la tiene.' : '');
+                        const id = 'cap-' + perfil + '-' + clave;
+                        col1 += '<label class="pz-opt" for="' + id + '" title="' + h(def.desc + (nota ? ' ' + nota : '')) + '" ' + (bloqueada ? 'data-bloq' : '') + '>' +
+                            '<input type="checkbox" id="' + id + '" name="cap[' + clave + ']" value="1" ' + (caps[clave] === true ? 'checked' : '') + ' ' + (bloqueada ? 'disabled' : '') + '>' +
+                            '<span>' + h(def.label) + ' <small class="visually-hidden">' + h(def.desc) + '</small>' +
+                            (nota ? '<small>' + nota + '</small>' : '') + '</span></label>';
+                    });
+                });
+
+                let col2 = '<h3>Parametrización por sección</h3>';
+                Object.keys(CAPACIDADES).forEach(clave => {
+                    const def = CAPACIDADES[clave];
+                    if (def.grupo !== 'param') return;
+                    const v = caps[clave];
+                    const protegida = clave in protegidas;
+                    const mi_rango = permisos_rango(mias[clave] ?? false, mi_marca);
+                    const sin_poder = !soy_admin && editable && permisos_rango(v) > mi_rango;
+                    const bloqueada = !editable || protegida || sin_poder;
+                    const id = 'cap-' + perfil + '-' + clave;
+                    col2 += '<div class="pz-sec"><label for="' + id + '">' + h(def.label) + '</label>' +
+                        '<select id="' + id + '" name="cap[' + clave + ']" ' + (bloqueada ? 'disabled' : '') + '>';
+                    [['ninguno', 'Sin acceso'], ['ver', 'Solo ver'], ['editar', 'Ver y editar']].forEach(([nv, nl]) => {
+                        const fuera = !soy_admin && NIVELES[nv] > mi_rango;
+                        col2 += '<option value="' + nv + '" ' + (v === nv ? 'selected' : '') + ' ' + (fuera && v !== nv ? 'disabled' : '') + '>' + nl + '</option>';
+                    });
+                    if (perfil === 'torre_control') col2 += '<option value="cuenta" ' + (v === 'cuenta' ? 'selected' : '') + '>Según cuenta</option>';
+                    col2 += '</select></div>';
+                });
+                if (perfil === 'torre_control') col2 += '<p class="pz-nota">«Según cuenta» usa la marca «puede parametrizar» de cada usuario.</p>';
+                if (perfil === 'administrador') col2 += '<p class="pz-nota">Usuarios y Permisos con edición no se pueden quitar al administrador.</p>';
+
+                lista += '<details class="pz-perm" name="permiso" ' + (abrir === perfil ? 'open' : '') + '>' +
+                    '<summary class="pz-perm__sum"><span class="pz-perm__id"><h2>' + badge_permiso(perfil) + '</h2><span class="pz-perm__desc">' + h(info.desc) + '</span></span>' +
+                    '<span class="pz-perm__meta" title="' + resumen + '" aria-label="' + resumenAria + '">' +
+                    '<span><b>' + n_bool_on + '</b>/' + n_bool + '<span class="pz-perm__lbl"> acciones</span></span><span aria-hidden="true">·</span>' +
+                    '<span><b>' + n_sec_on + '</b>/' + n_sec + '<span class="pz-perm__lbl"> secciones</span></span><span aria-hidden="true">·</span>' +
+                    '<span><b>' + conteo[perfil] + '</b><span class="pz-perm__lbl"> ' + (conteo[perfil] === 1 ? 'usuario' : 'usuarios') + '</span></span></span>' +
+                    '<svg class="pz-perm__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>' +
+                    '<form method="post" class="pz-perm__body"><input type="hidden" name="perfil" value="' + perfil + '">' +
+                    '<div class="pz-perm__col">' + col1 + '</div><div class="pz-perm__col">' + col2 + '</div>' +
+                    '<div class="pz-perm__foot"><span class="pz-muted">' + (meta.en ? 'Último cambio: ' + h(meta.en) + ' por ' + h(meta.por) : 'Valores originales') + '</span>' +
+                    (editable ? '<button type="submit" class="btn btn--primary btn--sm">Guardar cambios</button>'
+                        : '<span class="pz-muted">' + (puede_editar ? 'Solo un administrador puede editarlo.' : 'Solo lectura.') + '</span>') +
+                    '</div></form></details>';
+            });
+
+            return '<div class="card">' + parametrizacion_tabs('permisos') + flash_mostrar(flash) +
+                '<div class="op-head"><p class="op-intro">Abre un permiso para definir qué puede hacer. Los cambios aplican a todas sus cuentas desde la siguiente petición. ' +
+                (!soy_admin ? 'Como no eres administrador, solo puedes editar Gestor y Reportante, y solo otorgar capacidades que tu permiso ya tiene.' : '') + '</p></div>' +
+                '<div class="pz-perm-list">' + lista + '</div></div>';
+        },
+    };
+
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    // admin_organizaciones.php
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    NA.pages.admin_organizaciones = {
+        title: 'Parametrización — Fincas y Organizaciones',
+        css: ['dashboard.css', 'parametrizacion.css'],
+
+        post(ctx, d) {
+            verificar_parametrizacion('organizaciones');
+            const vol = String(d.volver || '');
+            const volver = 'admin_organizaciones' + (vol !== '' && /^[\w=&%.\-\[\]+]*$/.test(vol) ? '?' + vol : '');
+            const accion = d.accion || '';
+            const id = id_o_null(d.id);
+            let ok, texto;
+            if (accion === 'guardar') {
+                [ok, texto] = organizaciones_guardar(d, id);
+                flash_poner('organizaciones', ok, texto);
+                if (!ok) borrador_poner('form_organizaciones', sin_claves(d, ['csrf', 'volver']));
+            } else if (accion === 'estado' && id !== null) {
+                [ok, texto] = organizaciones_cambiar_estado(id);
+                flash_poner('organizaciones', ok, texto);
+            }
+            return { redirect: volver };
+        },
+
+        render(ctx) {
+            verificar_parametrizacion('organizaciones');
+            const flash = flash_tomar('organizaciones');
+            const borrador = borrador_tomar('form_organizaciones');
+
+            const f_q = trim(ctx.get.q), f_tipo = trim(ctx.get.tipo);
+            const f_estado = ['1', '0'].includes(ctx.get.estado) ? ctx.get.estado : '';
+            const todas = organizaciones_todas();
+            ESTADO.organizaciones = { borrador, todas };
+            const usuarios_por_org = {};
+            Object.values(usuarios_todos()).forEach(u => {
+                const k = u.tipo_actor + '|' + u.organizacion;
+                usuarios_por_org[k] = (usuarios_por_org[k] || 0) + 1;
+            });
+
+            const filtradas = todas.filter(o => {
+                if (f_tipo !== '' && o.tipo_actor !== f_tipo) return false;
+                if (f_estado !== '' && Number(!!o.activo) !== parseInt(f_estado, 10)) return false;
+                if (f_q !== '' && stripos(o.nombre + ' ' + (o.ubicacion || ''), f_q) === -1) return false;
+                return true;
+            });
+            filtradas.sort((a, b) => strcmp(a.tipo_actor, b.tipo_actor) || strcmp(a.nombre, b.nombre));
+            const por_pagina = 25, total = filtradas.length;
+            const paginas = Math.max(1, Math.ceil(total / por_pagina));
+            const pagina = Math.min(Math.max(1, parseInt(ctx.get.p, 10) || 1), paginas);
+            const items = filtradas.slice((pagina - 1) * por_pagina, pagina * por_pagina);
+            const tipos = organizaciones_tipos_actor();
+
+            const qs = extra => sin_vacios(Object.assign({ q: f_q, tipo: f_tipo, estado: f_estado }, extra || {}));
+            const qsr = extra => { const q = http_build_query(qs(extra)); return q ? '?' + q : ''; };
+            const volver_actual = http_build_query(qs({ p: pagina > 1 ? pagina : '' }));
+            const href_p = p => '#/admin_organizaciones' + qsr({ p });
+
+            let tabla;
+            if (!items.length) {
+                tabla = '<p class="pz-empty-msg">Ninguna organización coincide con los filtros.</p>';
+            } else {
+                let filas = '';
+                items.forEach(o => {
+                    const n_usr = usuarios_por_org[o.tipo_actor + '|' + o.nombre] || 0;
+                    filas += '<tr class="' + (o.activo ? '' : 'pz-row--inactivo') + '">' +
+                        '<td><span class="pz-badge pz-actor-chip">' + h(o.tipo_actor) + '</span></td>' +
+                        '<td><span class="pz-name">' + h(o.nombre) + '</span></td>' +
+                        '<td class="pz-muted">' + h(o.ubicacion || '—') + '</td><td class="pz-muted">' + n_usr + '</td>' +
+                        '<td><span class="pz-badge pz-estado ' + (o.activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (o.activo ? 'Activa' : 'Inactiva') + '</span></td>' +
+                        '<td><div class="pz-actions"><button type="button" class="pz-btn" data-editar="' + parseInt(o.id, 10) + '" aria-label="Editar ' + h(o.nombre) + '">Editar</button>' +
+                        '<form method="post"' + (o.activo ? ' data-confirm-title="Inactivar organización" data-confirm="«' + h(o.nombre) + '» dejará de ofrecerse al crear usuarios.' +
+                            (n_usr ? ' Sus ' + n_usr + ' usuario(s) actuales siguen funcionando.' : '') + '" data-confirm-ok="Inactivar"' : '') + '>' +
+                        '<input type="hidden" name="accion" value="estado"><input type="hidden" name="volver" value="' + h(volver_actual) + '">' +
+                        '<input type="hidden" name="id" value="' + parseInt(o.id, 10) + '">' +
+                        '<button type="submit" class="pz-btn ' + (o.activo ? 'pz-btn--warn' : '') + '">' + (o.activo ? 'Inactivar' : 'Activar') + '</button></form></div></td></tr>';
+                });
+                tabla = '<table class="pz-table"><caption class="visually-hidden">Fincas y organizaciones</caption><thead><tr><th scope="col">Tipo de actor</th><th scope="col">Nombre</th>' +
+                    '<th scope="col">Ubicación</th><th scope="col">Usuarios</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table>';
+                if (paginas > 1) {
+                    tabla += '<nav class="pager" aria-label="Paginación"><span>Página ' + pagina + ' de ' + paginas + '</span><span class="pager__links">' +
+                        '<a class="pager__link" href="' + href_p(pagina - 1) + '"' + (pagina <= 1 ? ' aria-disabled="true" tabindex="-1"' : '') + '>Anterior</a>' +
+                        '<a class="pager__link" href="' + href_p(pagina + 1) + '"' + (pagina >= paginas ? ' aria-disabled="true" tabindex="-1"' : '') + '>Siguiente</a></span></nav>';
+                }
+            }
+
+            const optsTipo = tipos.map(t => '<option value="' + h(t) + '" ' + (f_tipo === t ? 'selected' : '') + '>' + h(t) + '</option>').join('');
+            const datalist = tipos.map(t => '<option value="' + h(t) + '">').join('');
+
+            return '<div class="card">' + parametrizacion_tabs('organizaciones') + flash_mostrar(flash) +
+                '<form method="get" data-route="admin_organizaciones" class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
+                '<input type="search" name="q" value="' + h(f_q) + '" aria-label="Buscar organizaciones" placeholder="Buscar por nombre o ubicación…"></div>' +
+                '<select name="tipo" aria-label="Filtrar por tipo de actor"><option value="">Todos los tipos de actor</option>' + optsTipo + '</select>' +
+                '<select name="estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option>' +
+                '<option value="1" ' + (f_estado === '1' ? 'selected' : '') + '>Activas</option><option value="0" ' + (f_estado === '0' ? 'selected' : '') + '>Inactivas</option></select>' +
+                '<button type="submit" class="btn btn--secondary btn--sm">Filtrar</button>' +
+                (f_q !== '' || f_tipo !== '' || f_estado !== '' ? '<a href="' + R('admin_organizaciones') + '" class="btn btn--outline btn--sm">Limpiar</a>' : '') +
+                '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nueva organización</button></form>' +
+                '<p class="pz-count">' + total + ' de ' + todas.length + ' organizaciones</p>' +
+                '<div class="table-wrap">' + tabla + '</div></div>' +
+
+                '<dialog class="pz-dialog pz-dialog--sm" id="dlg-org" aria-labelledby="dlg-org-titulo"><form method="post" autocomplete="off">' +
+                '<input type="hidden" name="accion" value="guardar"><input type="hidden" name="volver" value="' + h(volver_actual) + '"><input type="hidden" name="id" id="o-id" value="">' +
+                '<header class="pz-dialog__head"><h2 id="dlg-org-titulo">Nueva organización</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
+                '<div class="pz-dialog__body">' +
+                '<div class="pz-field"><label for="o-tipo">Tipo de actor <span class="req">*</span></label>' +
+                '<input type="text" id="o-tipo" name="tipo_actor" list="lista-tipos" maxlength="30" required placeholder="EAI, CEDI, AdC…"><datalist id="lista-tipos">' + datalist + '</datalist></div>' +
+                '<div class="pz-field"><label for="o-nombre">Nombre de la finca u organización <span class="req">*</span></label><input type="text" id="o-nombre" name="nombre" maxlength="100" required></div>' +
+                '<div class="pz-field"><label for="o-ubi">Ubicación <span class="pz-opt">(opcional)</span></label><input type="text" id="o-ubi" name="ubicacion" maxlength="60" placeholder="Bogotá, Medellín, Quito…"></div>' +
+                '<p class="pz-group__hint" id="o-aviso" hidden>Si cambias el nombre, se actualiza también en los usuarios que pertenecen a esta organización.</p></div>' +
+                '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
+                '<button type="submit" class="btn btn--primary btn--sm" id="o-guardar">Guardar</button></footer></form></dialog>';
+        },
+
+        mount() {
+            const est = ESTADO.organizaciones || { todas: organizaciones_todas(), borrador: null };
+            const ORGS = {};
+            est.todas.forEach(o => { ORGS[o.id] = o; });
+            const BORRADOR = est.borrador;
+            const dlg = document.getElementById('dlg-org'), $ = id => document.getElementById(id);
+            document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(dlg)));
+            dlg.addEventListener('click', e => { if (e.target === dlg) cerrar_dialogo(dlg); });
+            function abrir(id, b) {
+                const o = id ? ORGS[id] : null; b = b || {};
+                $('dlg-org-titulo').textContent = o ? 'Editar organización' : 'Nueva organización';
+                $('o-guardar').textContent = o ? 'Guardar cambios' : 'Crear organización';
+                $('o-id').value = id || '';
+                $('o-tipo').value = b.tipo_actor !== undefined ? b.tipo_actor : (o ? o.tipo_actor : '');
+                $('o-nombre').value = b.nombre !== undefined ? b.nombre : (o ? o.nombre : '');
+                $('o-ubi').value = b.ubicacion !== undefined ? b.ubicacion : (o ? (o.ubicacion || '') : '');
+                $('o-aviso').hidden = !o;
+                dlg.showModal(); $('o-nombre').focus();
+            }
+            $('pz-btn-nuevo').addEventListener('click', () => abrir(null));
+            document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrir(b.dataset.editar)));
+            if (BORRADOR) abrir(BORRADOR.id || null, BORRADOR);
+        },
+    };
+
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    // admin_operaciones.php y admin_tipologias.php (misma pantalla con distinto catálogo)
+    // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+    function pantalla_catalogo(cfg) {
+        return {
+            title: cfg.title,
+            css: ['dashboard.css', 'admin_operaciones.css', 'parametrizacion.css'],
+
+            post(ctx, d) {
+                verificar_parametrizacion(cfg.seccion);
+                const accion = d.accion || '';
+                const id = id_o_null(d.id);
+                let ok, texto;
+                if (accion === 'guardar') {
+                    [ok, texto] = cfg.guardar(d, id);
+                    flash_poner(cfg.seccion, ok, texto);
+                    if (!ok) {
+                        // Conserva lo escrito para que el usuario corrija sin volver a digitar
+                        borrador_poner('form_' + cfg.seccion, { id, codigo: d.codigo || '', nombre: d.nombre || '', descripcion: d.descripcion || '', estado: d.estado !== undefined ? d.estado : '1' });
+                    }
+                } else if (accion === 'estado' && id !== null) {
+                    [ok, texto] = cfg.estado(id);
+                    flash_poner(cfg.seccion, ok, texto);
+                } else if (accion === 'eliminar' && id !== null) {
+                    [ok, texto] = cfg.eliminar(id);
+                    flash_poner(cfg.seccion, ok, texto);
+                }
+                return { redirect: cfg.ruta };
+            },
+
+            render(ctx) {
+                verificar_parametrizacion(cfg.seccion);
+                const flash = flash_tomar(cfg.seccion);
+                const borrador = borrador_tomar('form_' + cfg.seccion);
+                const tipos = cfg.todos();
+                let editando = null;
+                if (ctx.get.editar !== undefined) editando = cfg.obtener(parseInt(ctx.get.editar, 10) || 0);
+                if (borrador) editando = Object.assign({}, editando || {}, borrador);
+                ESTADO[cfg.seccion] = { items: tipos, abrir: editando };
+
+                let filas = '';
+                tipos.forEach(t => {
+                    const activo = parseInt(t.estado, 10) === 1;
+                    filas += '<tr class="' + (activo ? '' : 'op-row--inactivo') + '"><td><code class="op-code">' + h(t.codigo) + '</code></td>' +
+                        '<td><span class="op-name">' + h(t.nombre) + '</span>' + (!empty_(t.descripcion) ? '<span class="op-desc">' + h(t.descripcion) + '</span>' : '') + '</td>' +
+                        '<td><span class="op-badge ' + (activo ? 'op-badge--activo' : 'op-badge--inactivo') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></td>' +
+                        '<td><div class="op-actions"><button type="button" class="op-btn" data-editar="' + parseInt(t.id, 10) + '" aria-label="Editar ' + h(t.nombre) + '">Editar</button>' +
+                        '<form method="post"' + (activo ? ' data-confirm-title="' + cfg.t_inactivar + '" data-confirm="«' + h(t.nombre) + '» ' + cfg.c_inactivar + '" data-confirm-ok="Inactivar"' : '') + '>' +
+                        '<input type="hidden" name="accion" value="estado"><input type="hidden" name="id" value="' + parseInt(t.id, 10) + '">' +
+                        '<button type="submit" class="op-btn ' + (activo ? 'op-btn--warn' : '') + '">' + (activo ? 'Inactivar' : 'Activar') + '</button></form>' +
+                        '<form method="post" data-confirm-title="' + cfg.t_eliminar + '" data-confirm="Se eliminará «' + h(t.nombre) + '». ' + cfg.c_eliminar + '" data-confirm-ok="Eliminar">' +
+                        '<input type="hidden" name="accion" value="eliminar"><input type="hidden" name="id" value="' + parseInt(t.id, 10) + '">' +
+                        '<button type="submit" class="op-btn op-btn--danger">Eliminar</button></form></div></td></tr>';
+                });
+
+                return '<div class="card">' + parametrizacion_tabs(cfg.seccion) + flash_mostrar(flash) +
+                    '<div class="op-head"><p class="op-intro">' + cfg.intro + '</p>' +
+                    '<button type="button" class="btn btn--primary btn--sm" id="btn-nuevo">' + cfg.btn_nuevo + '</button></div>' +
+                    '<div class="table-wrap"><table class="op-table"><caption class="visually-hidden">' + cfg.caption + '</caption>' +
+                    '<thead><tr><th scope="col">Sigla</th><th scope="col">Nombre</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>' +
+                    '<tbody>' + filas + '</tbody></table></div></div>' +
+
+                    '<dialog class="pz-dialog" id="dlg-item" aria-labelledby="dlg-item-titulo"><form method="post" id="' + cfg.form_id + '" autocomplete="off">' +
+                    '<header class="pz-dialog__head"><h2 id="dlg-item-titulo">' + cfg.titulo_nuevo + '</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
+                    '<div class="pz-dialog__body"><input type="hidden" name="accion" value="guardar"><input type="hidden" name="id" id="f-id" value="">' +
+                    '<div class="op-form__grid">' +
+                    '<div class="op-field op-field--sm"><label for="op-codigo">Sigla <span class="req">*</span></label>' +
+                    '<input type="text" id="op-codigo" name="codigo" maxlength="10" required placeholder="' + cfg.ph_codigo + '" class="op-upper"></div>' +
+                    '<div class="op-field op-field--lg"><label for="op-nombre">' + cfg.lbl_nombre + ' <span class="req">*</span></label>' +
+                    '<input type="text" id="op-nombre" name="nombre" maxlength="60" required placeholder="' + cfg.ph_nombre + '"></div>' +
+                    '<div class="op-field op-field--sm"><label for="op-estado">Estado</label><select id="op-estado" name="estado"><option value="1">Activo</option><option value="0">Inactivo</option></select></div>' +
+                    '<div class="op-field op-field--full"><label for="op-desc">Descripción <span class="op-opt">(opcional)</span></label>' +
+                    '<textarea id="op-desc" name="descripcion" rows="2" maxlength="300" placeholder="' + cfg.ph_desc + '"></textarea></div>' +
+                    '</div></div>' +
+                    '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
+                    '<button type="submit" class="btn btn--primary btn--sm" id="btn-guardar-item">Guardar</button></footer></form></dialog>';
+            },
+
+            mount() {
+                const est = ESTADO[cfg.seccion] || { items: cfg.todos(), abrir: null };
+                const ITEMS = {};
+                est.items.forEach(t => { ITEMS[t.id] = t; });
+                const ABRIR = est.abrir;
+                const dlg = document.getElementById('dlg-item'), $ = id => document.getElementById(id);
+                document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(dlg)));
+                dlg.addEventListener('click', e => { if (e.target === dlg) cerrar_dialogo(dlg); });
+                function abrir(d) {
+                    d = d || {};
+                    const edita = !!d.id;
+                    $('dlg-item-titulo').textContent = edita ? cfg.titulo_editar : cfg.titulo_nuevo;
+                    $('btn-guardar-item').textContent = edita ? 'Actualizar' : 'Guardar';
+                    $('f-id').value = d.id || '';
+                    $('op-codigo').value = d.codigo || '';
+                    $('op-nombre').value = d.nombre || '';
+                    $('op-desc').value = d.descripcion || '';
+                    $('op-estado').value = String(d.estado === undefined ? 1 : d.estado);
+                    dlg.showModal();
+                    $('op-codigo').focus();
+                }
+                $('btn-nuevo').addEventListener('click', () => abrir(null));
+                document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrir(ITEMS[b.dataset.editar])));
+                if (ABRIR) abrir(ABRIR);
+            },
+        };
+    }
+
+    NA.pages.admin_operaciones = pantalla_catalogo({
+        title: 'Parametrización — Tipos de Operación', seccion: 'operaciones', ruta: 'admin_operaciones', form_id: 'form-operacion',
+        todos: tipos_operacion_todos, obtener: tipos_operacion_obtener, guardar: tipos_operacion_guardar, estado: tipos_operacion_cambiar_estado, eliminar: tipos_operacion_eliminar,
+        intro: 'Define las operaciones que se ofrecen al registrar una novedad y en los filtros del dashboard. Solo las <strong>activas</strong> aparecen en esos selectores.',
+        btn_nuevo: '+ Nuevo tipo de operación', caption: 'Tipos de operación',
+        t_inactivar: 'Inactivar tipo de operación', c_inactivar: 'dejará de aparecer al registrar novedades y en los filtros. Las novedades ya creadas se conservan.',
+        t_eliminar: 'Eliminar tipo de operación', c_eliminar: 'Solo es posible si ninguna novedad lo usa; esta acción no se puede deshacer.',
+        titulo_nuevo: 'Nuevo tipo de operación', titulo_editar: 'Editar tipo de operación',
+        ph_codigo: 'EXP', lbl_nombre: 'Nombre del tipo de operación', ph_nombre: 'Exportación', ph_desc: 'Para qué se usa este tipo de operación',
+    });
+
+    NA.pages.admin_tipologias = pantalla_catalogo({
+        title: 'Parametrización — Tipologías', seccion: 'tipologias', ruta: 'admin_tipologias', form_id: 'form-tipologia',
+        todos: tipologias_todas, obtener: tipologias_obtener, guardar: tipologias_guardar, estado: tipologias_cambiar_estado, eliminar: tipologias_eliminar,
+        intro: 'Agrupa los tipos de novedad (Operativa, Seguridad, Calidad…). Solo las <strong>activas</strong> se ofrecen al registrar una novedad y al crear tipos de novedad.',
+        btn_nuevo: '+ Nueva tipología', caption: 'Tipologías',
+        t_inactivar: 'Inactivar tipología', c_inactivar: 'dejará de ofrecerse al registrar novedades. Las novedades ya creadas se conservan.',
+        t_eliminar: 'Eliminar tipología', c_eliminar: 'Solo es posible si ningún tipo de novedad ni novedad la usa; esta acción no se puede deshacer.',
+        titulo_nuevo: 'Nueva tipología', titulo_editar: 'Editar tipología',
+        ph_codigo: 'SEG', lbl_nombre: 'Nombre de la tipología', ph_nombre: 'Seguridad', ph_desc: 'Qué tipo de novedades agrupa',
+    });
+})();

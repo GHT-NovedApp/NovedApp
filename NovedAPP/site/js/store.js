@@ -1,0 +1,786 @@
+/* js/store.js — Persistencia y reglas de negocio (equivale a includes/*_store.php, storage.php, visibilidad.php, …).
+ *
+ * El servidor PHP guardaba JSON en la carpeta storage/. En GitHub Pages no hay servidor: cada «archivo» pasa a ser una clave de
+ * localStorage (prefijo novedapp.v1.), sembrada la primera vez desde data/seed.js (los mismos datos del almacén original).
+ * Los nombres de función son los mismos que en PHP. Convenciones de traducción:
+ *   · arreglo asociativo de PHP → objeto (usuarios, novedades por id…); lista → arreglo
+ *   · [bool ok, string mensaje] → arreglo de dos posiciones, igual que en PHP
+ */
+'use strict';
+
+// ══ Capa de almacenamiento (reemplaza file_get_contents / file_put_contents sobre storage/*.json) ══════════════════════
+const NA_DB_PREFIX = 'novedapp.v1.';
+const NA_DB_MEM = {};    // respaldo en memoria si localStorage no está disponible (navegación privada, bloqueado…)
+
+const NA_DB_SEMILLA = {
+    usuarios: () => NA_SEED.storage_usuarios,
+    organizaciones: () => NA_SEED.storage_organizaciones,
+    tipologias: () => NA_SEED.storage_tipologias,
+    tipos_operacion: () => NA_SEED.storage_tipos_operacion,
+    novedades: () => NA_SEED.storage_novedades,
+    novedades_custom: () => NA_SEED.storage_novedades_custom,
+    notificaciones: () => NA_SEED.storage_notificaciones,
+    permisos: () => ({}),
+};
+
+function db_ls() { try { return window.localStorage; } catch (e) { return null; } }
+
+/** Lee una colección (copia profunda). Si no existe todavía, la siembra con los datos originales. */
+function db_leer(nombre) {
+    const k = NA_DB_PREFIX + nombre, ls = db_ls();
+    let raw = null;
+    try { raw = ls ? ls.getItem(k) : null; } catch (e) { raw = null; }
+    if (raw === null && NA_DB_MEM[k] !== undefined) raw = NA_DB_MEM[k];
+    let v;
+    if (raw === null) {
+        v = clone((NA_DB_SEMILLA[nombre] || (() => ({})))());
+        db_escribir(nombre, v);
+    } else {
+        try { v = JSON.parse(raw); } catch (e) { v = clone((NA_DB_SEMILLA[nombre] || (() => ({})))()); }
+    }
+    if (Array.isArray(v) && v.length === 0 && ['usuarios', 'novedades', 'novedades_custom', 'notificaciones', 'permisos'].includes(nombre)) v = {};
+    return v;
+}
+function db_escribir(nombre, valor) {
+    const k = NA_DB_PREFIX + nombre, raw = JSON.stringify(valor), ls = db_ls();
+    NA_DB_MEM[k] = raw;
+    try { if (ls) ls.setItem(k, raw); } catch (e) { /* cuota o bloqueo: queda en memoria durante la sesión */ return false; }
+    return true;
+}
+/** Borra todo lo guardado por la aplicación y vuelve a los datos de demostración. */
+function db_restablecer() {
+    const ls = db_ls();
+    try {
+        if (ls) Object.keys(ls).filter(k => k.startsWith(NA_DB_PREFIX)).forEach(k => ls.removeItem(k));
+        window.sessionStorage.clear();
+    } catch (e) { /* nada */ }
+    Object.keys(NA_DB_MEM).forEach(k => delete NA_DB_MEM[k]);
+}
+
+/** El objeto es «vacío» según PHP empty(): '', '0', 0, null, undefined, false, [] */
+function empty_(v) {
+    if (v === undefined || v === null || v === '' || v === '0' || v === 0 || v === false) return true;
+    if (Array.isArray(v)) return v.length === 0;
+    return false;
+}
+
+// ══ SHA-256 síncrono (reemplaza password_hash / password_verify en cuentas creadas o con clave cambiada) ══════════════
+function sha256_hex(msg) {
+    const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    const bytes = Array.from(new TextEncoder().encode(msg));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 0xff);
+    let H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < bytes.length; o += 64) {
+        const w = new Array(64);
+        for (let i = 0; i < 16; i++) w[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
+        for (let i = 16; i < 64; i++) {
+            const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+        }
+        let [a, b, c, d, e, f, g, hh] = H;
+        for (let i = 0; i < 64; i++) {
+            const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ (~e & g), t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+            const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + mj) | 0;
+            hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        H = [(H[0] + a) | 0, (H[1] + b) | 0, (H[2] + c) | 0, (H[3] + d) | 0, (H[4] + e) | 0, (H[5] + f) | 0, (H[6] + g) | 0, (H[7] + hh) | 0];
+    }
+    return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+function password_hash(clave) {
+    const sal = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+    return 's256$' + sal + '$' + sha256_hex(sal + clave);
+}
+function password_verify(clave, hash) {
+    const p = String(hash).split('$');
+    return p[0] === 's256' && p.length === 3 && sha256_hex(p[1] + clave) === p[2];
+}
+
+// ══ usuarios_store.php ═════════════════════════════════════════════════════════════════════════════════════════════════
+/** Permisos de la aplicación (antes llamados "Rol"). */
+const PERMISOS_SISTEMA = {
+    administrador: { label: 'Administrador', desc: 'Acceso total al sistema y a la parametrización.' },
+    torre_control: { label: 'Torre de Control', desc: 'Visualización global y gestión de alertas. Parametriza solo si el administrador se lo otorga.' },
+    gestor: { label: 'Gestor / Respondiente', desc: 'Responde y gestiona novedades en el flujo de conversación.' },
+    reportante: { label: 'Reportante', desc: 'Crea y hace seguimiento a sus propias novedades.' },
+};
+
+function usuarios_escribir(todos) { return db_escribir('usuarios', todos); }
+
+function usuarios_normalizar(u) {
+    return Object.assign({ rol_organizacional: '', puede_parametrizar: false, activo: true, tipo_actor: '', organizacion: '', fecha_creacion: '' }, u);
+}
+/** Todos los usuarios, clave = nombre de usuario. */
+function usuarios_todos() {
+    const t = db_leer('usuarios'), r = {};
+    Object.keys(t).forEach(k => { r[k] = usuarios_normalizar(t[k]); });
+    return r;
+}
+function usuarios_obtener(usuario) { return usuarios_todos()[usuario] || null; }
+/** Comprueba la contraseña contra hash o, en cuentas sembradas, contra el texto original. */
+function usuarios_clave_valida(u, clave) {
+    if (u.password_hash) return password_verify(clave, u.password_hash);
+    return u.password !== undefined && String(u.password) === clave;
+}
+function _texto_historial() {
+    return ['novedades', 'notificaciones', 'novedades_custom'].map(n => JSON.stringify(db_leer(n))).join('');
+}
+/** ¿El nombre de usuario aparece en novedades o notificaciones guardadas? (impide renombrarlo) */
+function usuarios_tiene_historial(usuario) { return _texto_historial().indexOf(JSON.stringify(usuario)) !== -1; }
+function usuarios_administradores_activos(todos) {
+    return Object.values(todos).filter(u => u.perfil === 'administrador' && u.activo).length;
+}
+function usuarios_validar_clave_nueva(clave) {
+    if (mb_strlen(clave) < 6) return 'La contraseña debe tener al menos 6 caracteres.';
+    if (mb_strlen(clave) > 72) return 'La contraseña no puede superar los 72 caracteres.';
+    return null;
+}
+const _fechaHoraSeg = () => date('Y-m-d H:i:s');
+
+/**
+ * Crea (original = null) o actualiza un usuario. $in: usuario, nombre, rol_organizacional, tipo_actor, organizacion, perfil,
+ * puede_parametrizar, password (solo al crear). Devuelve [ok, mensaje].
+ */
+function usuarios_guardar(inp, original, quien_edita) {
+    const es_admin = (quien_edita.perfil || '') === 'administrador';
+    const usuario = trim(inp.usuario);
+    const nombre = trim(String(inp.nombre ?? '').replace(/\s+/g, ' '));
+    const cargo = trim(String(inp.rol_organizacional ?? '').replace(/\s+/g, ' '));
+    const actor = trim(inp.tipo_actor);
+    const org = trim(inp.organizacion);
+    let perfil = String(inp.perfil ?? '');
+    if (perfil === '' && !es_admin && original !== null) {
+        perfil = String((usuarios_obtener(original) || {}).perfil || '');   // el select va deshabilitado para quien no es administrador
+    }
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) return [false, 'El usuario debe tener entre 3 y 30 caracteres: minúsculas, números, punto, guion o guion bajo.'];
+    if (mb_strlen(nombre) < 3 || mb_strlen(nombre) > 80) return [false, 'El nombre debe tener entre 3 y 80 caracteres.'];
+    if (mb_strlen(cargo) > 80) return [false, 'El rol en la empresa no puede superar los 80 caracteres.'];
+    if (actor === '') return [false, 'Selecciona el tipo de actor.'];
+    if (org === '') return [false, 'Selecciona la organización o finca.'];
+    if (!PERMISOS_SISTEMA[perfil]) return [false, 'Selecciona los permisos del sistema.'];
+
+    const todos = usuarios_todos();
+    const previo = original !== null ? (todos[original] || null) : null;
+    if (original !== null && !previo) return [false, 'El usuario no existe.'];
+    if (usuario !== original && todos[usuario]) return [false, `El usuario «${usuario}» ya existe.`];
+
+    if (!es_admin) {
+        // Quien parametriza sin ser administrador no puede tocar permisos ni cuentas privilegiadas.
+        if (previo && ['administrador', 'torre_control'].includes(previo.perfil)) return [false, 'Solo un administrador puede editar cuentas de administrador o torre de control.'];
+        if (['administrador', 'torre_control'].includes(perfil)) return [false, 'Solo un administrador puede asignar esos permisos del sistema.'];
+    }
+    const parametriza = perfil === 'torre_control' && !empty_(inp.puede_parametrizar);
+    if (previo && es_admin) {
+        if (previo.perfil === 'administrador' && perfil !== 'administrador' && usuarios_administradores_activos(todos) <= 1 && previo.activo) {
+            return [false, 'Debe quedar al menos un administrador activo.'];
+        }
+    }
+    if (previo && usuario !== original && usuarios_tiene_historial(original)) {
+        return [false, 'No se puede cambiar el nombre de usuario: ya tiene novedades o notificaciones asociadas.'];
+    }
+    if (previo === null) {
+        const err = usuarios_validar_clave_nueva(String(inp.password ?? ''));
+        if (err) return [false, err];
+        todos[usuario] = {
+            password_hash: password_hash(String(inp.password)),
+            nombre, rol_organizacional: cargo, perfil, tipo_actor: actor, organizacion: org, activo: true,
+            puede_parametrizar: parametriza, fecha_creacion: _fechaHoraSeg(),
+        };
+        return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» creado correctamente.`] : [false, 'No se pudo guardar el cambio en el navegador.'];
+    }
+    const nuevo = Object.assign({}, previo);
+    nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org;
+    if (es_admin) { nuevo.perfil = perfil; nuevo.puede_parametrizar = parametriza; }
+    if (usuario !== original) delete todos[original];
+    todos[usuario] = nuevo;
+    return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» actualizado correctamente.`] : [false, 'No se pudo guardar el cambio en el navegador.'];
+}
+function usuarios_cambiar_password(usuario, clave, quien_edita) {
+    const todos = usuarios_todos();
+    if (!todos[usuario]) return [false, 'El usuario no existe.'];
+    if ((quien_edita.perfil || '') !== 'administrador' && ['administrador', 'torre_control'].includes(todos[usuario].perfil)) {
+        return [false, 'Solo un administrador puede cambiar la contraseña de esta cuenta.'];
+    }
+    const err = usuarios_validar_clave_nueva(clave);
+    if (err) return [false, err];
+    todos[usuario].password_hash = password_hash(clave);
+    delete todos[usuario].password;   // deja de existir la clave en texto plano
+    return usuarios_escribir(todos) ? [true, `Contraseña de «${usuario}» actualizada.`] : [false, 'No se pudo guardar el cambio.'];
+}
+function usuarios_cambiar_estado(usuario, quien_edita) {
+    const todos = usuarios_todos();
+    if (!todos[usuario]) return [false, 'El usuario no existe.'];
+    const u = todos[usuario];
+    if (usuario === (quien_edita.usuario || '')) return [false, 'No puedes inactivar tu propia cuenta.'];
+    if ((quien_edita.perfil || '') !== 'administrador' && ['administrador', 'torre_control'].includes(u.perfil)) {
+        return [false, 'Solo un administrador puede cambiar el estado de esta cuenta.'];
+    }
+    if (u.activo && u.perfil === 'administrador' && usuarios_administradores_activos(todos) <= 1) {
+        return [false, 'Debe quedar al menos un administrador activo.'];
+    }
+    todos[usuario].activo = !u.activo;
+    const txt = todos[usuario].activo ? 'activado' : 'inactivado';
+    return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» ${txt}.`] : [false, 'No se pudo guardar el cambio.'];
+}
+/** Si cambia el nombre de una organización, actualiza el texto guardado en sus usuarios. */
+function usuarios_renombrar_organizacion(tipo_actor, antes, despues) {
+    const todos = usuarios_todos(); let n = 0;
+    Object.keys(todos).forEach(k => {
+        const u = todos[k];
+        if (u.tipo_actor === tipo_actor && u.organizacion === antes) { todos[k].organizacion = despues; n++; }
+    });
+    if (n) usuarios_escribir(todos);
+    return n;
+}
+/** Nombres de usuario que aparecen en novedades o notificaciones (no se pueden renombrar). */
+function usuarios_con_historial(nombres) {
+    const texto = _texto_historial();
+    return nombres.filter(n => texto.indexOf(JSON.stringify(n)) !== -1);
+}
+
+// ══ permisos_store.php ═════════════════════════════════════════════════════════════════════════════════════════════════
+const PERFILES_TODOS = ['administrador', 'torre_control', 'gestor', 'reportante'];
+const CAPACIDADES_GRUPOS = { menu: 'Pestañas del menú', nov: 'Novedades', param: 'Parametrización (por sección)' };
+const CAPACIDADES = {
+    ver_dashboard: { grupo: 'menu', tipo: 'bool', label: 'Ver el tablero (Dashboard / Mis Novedades)', desc: 'Muestra la pestaña del tablero propio de su permiso y permite abrirla.' },
+    crear_novedades: { grupo: 'menu', tipo: 'bool', label: 'Crear novedades (pestaña «+ Nueva Novedad»)', desc: 'Muestra la pestaña y permite registrar novedades nuevas.' },
+    ver_todas: { grupo: 'nov', tipo: 'bool', label: 'Ver todas las novedades', desc: 'Ve y exporta las novedades de todos, no solo las propias o dirigidas a su actor.' },
+    reportar_cualquiera: { grupo: 'nov', tipo: 'bool', label: 'Reportar cualquier tipo de novedad', desc: 'Al registrar una novedad ve todos los tipos, sin el filtro por actor reportante.' },
+    responder: { grupo: 'nov', tipo: 'bool', label: 'Responder en la conversación', desc: 'Responde las novedades dirigidas a su actor (o a cualquiera, si además tiene «Responder cualquier novedad»).' },
+    responder_todas: { grupo: 'nov', tipo: 'bool', label: 'Responder cualquier novedad', desc: 'Amplía «Responder» y «Cambiar estado» a novedades de cualquier actor.' },
+    cambiar_estado: { grupo: 'nov', tipo: 'bool', label: 'Cambiar el estado / resolver', desc: 'Marca novedades como resueltas y cambia su estado (solo en las que puede responder).' },
+    param_operaciones: { grupo: 'param', tipo: 'nivel', label: 'Tipos de Operación', desc: '' },
+    param_tipologias: { grupo: 'param', tipo: 'nivel', label: 'Tipologías', desc: '' },
+    param_novedades: { grupo: 'param', tipo: 'nivel', label: 'Tipos de Novedad', desc: '' },
+    param_usuarios: { grupo: 'param', tipo: 'nivel', label: 'Usuarios', desc: '' },
+    param_organizaciones: { grupo: 'param', tipo: 'nivel', label: 'Fincas y Organizaciones', desc: '' },
+    param_permisos: { grupo: 'param', tipo: 'nivel', label: 'Permisos', desc: '' },
+};
+/** Secciones de Parametrización → clave de capacidad. */
+const PARAM_SECCIONES = {
+    operaciones: 'param_operaciones', tipologias: 'param_tipologias', novedades: 'param_novedades',
+    usuarios: 'param_usuarios', organizaciones: 'param_organizaciones', permisos: 'param_permisos',
+};
+const NIVELES = { ninguno: 0, ver: 1, editar: 2 };
+
+/** Valores por defecto = comportamiento original. */
+function permisos_defecto(perfil) {
+    const niv = n => { const r = {}; Object.values(PARAM_SECCIONES).forEach(c => { r[c] = n; }); return r; };
+    switch (perfil) {
+        case 'administrador':
+            return Object.assign({ ver_dashboard: true, crear_novedades: true, ver_todas: true, reportar_cualquiera: true, responder: true, responder_todas: true, cambiar_estado: true }, niv('editar'));
+        case 'torre_control':
+            return Object.assign({ ver_dashboard: true, crear_novedades: true, ver_todas: true, reportar_cualquiera: true, responder: true, responder_todas: true, cambiar_estado: true }, niv('cuenta'));
+        case 'gestor':
+            return Object.assign({ ver_dashboard: true, crear_novedades: true, ver_todas: false, reportar_cualquiera: false, responder: true, responder_todas: false, cambiar_estado: true }, niv('ninguno'));
+        default: // reportante
+            return Object.assign({ ver_dashboard: true, crear_novedades: true, ver_todas: false, reportar_cualquiera: false, responder: false, responder_todas: false, cambiar_estado: false }, niv('ninguno'));
+    }
+}
+/** Capacidades que no se pueden quitar (evitan que el sistema quede sin acceso de administración). */
+const CAPACIDADES_PROTEGIDAS = { administrador: { ver_dashboard: true, param_usuarios: 'editar', param_permisos: 'editar' } };
+
+function permisos_leer_archivo() { const d = db_leer('permisos'); return d && typeof d === 'object' ? d : {}; }
+
+/** Capacidades efectivas (en bruto) de un permiso: defecto + lo guardado + protegidas. Puede incluir 'cuenta'. */
+function permisos_capacidades(perfil) {
+    const cache = permisos_leer_archivo();
+    const res = permisos_defecto(perfil);
+    const guardadas = (cache[perfil] && cache[perfil].capacidades) || {};
+    Object.keys(CAPACIDADES).forEach(clave => {
+        const def = CAPACIDADES[clave];
+        if (!(clave in guardadas)) return;
+        const v = guardadas[clave];
+        if (def.tipo === 'bool') res[clave] = !!v;
+        else if (v in NIVELES || (v === 'cuenta' && perfil === 'torre_control')) res[clave] = v;
+    });
+    Object.entries(CAPACIDADES_PROTEGIDAS[perfil] || {}).forEach(([c, v]) => { res[c] = v; });
+    return res;
+}
+/** ¿El permiso tiene la capacidad booleana? */
+function permisos_tiene(perfil, capacidad) { return permisos_capacidades(perfil)[capacidad] === true; }
+/** Nivel efectivo de una sección para una cuenta: resuelve el modo 'cuenta' con la marca individual. */
+function permisos_nivel(perfil, capacidad, marca_cuenta) {
+    const v = permisos_capacidades(perfil)[capacidad] ?? 'ninguno';
+    if (v === 'cuenta') return marca_cuenta ? 'editar' : 'ninguno';
+    return v in NIVELES ? v : 'ninguno';
+}
+/** Rango comparable de un valor de capacidad (para «no otorgar más de lo que se tiene»). */
+function permisos_rango(valor, marca_cuenta) {
+    if (valor === true) return 1;
+    if (valor === false) return 0;
+    if (valor === 'cuenta') return marca_cuenta ? 2 : 0;
+    return NIVELES[valor] ?? 0;
+}
+function permisos_meta(perfil) {
+    const d = permisos_leer_archivo();
+    return { por: (d[perfil] && d[perfil].actualizado_por) || '', en: (d[perfil] && d[perfil].actualizado_en) || '' };
+}
+/** Guarda las capacidades de un permiso. $editor = {perfil, usuario, marca}. $entrada = {clave: valor} llegado del formulario. */
+function permisos_guardar(perfil, entrada, editor) {
+    if (!PERMISOS_SISTEMA[perfil]) return [false, 'El permiso no existe.'];
+    const perfil_editor = editor.perfil || '';
+    const marca = !empty_(editor.marca);
+    const es_admin = perfil_editor === 'administrador';
+    if (!es_admin && ['administrador', 'torre_control'].includes(perfil)) {
+        return [false, 'Solo un administrador puede modificar los permisos Administrador y Torre de Control.'];
+    }
+    const mias = permisos_capacidades(perfil_editor);
+    const actual = permisos_capacidades(perfil);
+    const nuevas = {};
+    Object.keys(CAPACIDADES).forEach(clave => {
+        const def = CAPACIDADES[clave];
+        let v;
+        if (def.tipo === 'bool') v = String(entrada[clave] ?? '0') === '1';
+        else {
+            const raw = String(entrada[clave] ?? 'ninguno');
+            v = raw in NIVELES ? raw : ((raw === 'cuenta' && perfil === 'torre_control') ? 'cuenta' : 'ninguno');
+        }
+        if (clave in (CAPACIDADES_PROTEGIDAS[perfil] || {})) v = CAPACIDADES_PROTEGIDAS[perfil][clave];
+        // Nadie concede (ni retira) más de lo que su propio permiso tiene: se conserva el valor actual.
+        if (!es_admin && permisos_rango(v) !== permisos_rango(actual[clave])
+            && (permisos_rango(v) > permisos_rango(mias[clave] ?? false, marca) || permisos_rango(actual[clave]) > permisos_rango(mias[clave] ?? false, marca))) {
+            nuevas[clave] = actual[clave];
+            return;
+        }
+        nuevas[clave] = v;
+    });
+    const d = permisos_leer_archivo();
+    d[perfil] = { capacidades: nuevas, actualizado_por: editor.usuario || '', actualizado_en: _fechaHoraSeg() };
+    if (!db_escribir('permisos', d)) return [false, 'No se pudo guardar el archivo de permisos.'];
+    return [true, `Permiso «${PERMISOS_SISTEMA[perfil].label}» actualizado. Se aplica en la siguiente petición de cada usuario.`];
+}
+
+// ══ tipologias.php ═════════════════════════════════════════════════════════════════════════════════════════════════════
+function tipologias_escribir(lista) { return db_escribir('tipologias', lista); }
+function tipologias_todas() { const l = db_leer('tipologias'); return Array.isArray(l) ? l : []; }
+function tipologias_activas() { return tipologias_todas().filter(t => parseInt(t.estado ?? 0, 10) === 1); }
+function tipologias_obtener(id) { return tipologias_todas().find(t => parseInt(t.id, 10) === id) || null; }
+/** Texto "SST — Salud y Seguridad" para mostrar; si el código ya no existe, devuelve el código. */
+function tipologias_etiqueta(codigo) {
+    const t = tipologias_todas().find(x => x.codigo === codigo);
+    return t ? t.codigo + ' — ' + t.nombre : codigo;
+}
+/** Tipologías de un tipo de novedad o novedad: acepta el formato nuevo (lista) y el antiguo (una sola). */
+function novedad_tipologias(n) {
+    const lista = n.tipologias;
+    if (Array.isArray(lista) && lista.length) return array_unique(lista.map(String).filter(x => x !== ''));
+    const una = String(n.tipologia ?? '');
+    return una !== '' ? [una] : [];
+}
+/** Cuántos tipos de novedad y novedades registradas usan este código. */
+function tipologias_en_uso(codigo) {
+    let usos = 0;
+    ['novedades', 'novedades_custom'].forEach(nombre => {
+        Object.values(db_leer(nombre)).forEach(n => { if (n && typeof n === 'object' && novedad_tipologias(n).includes(codigo)) usos++; });
+    });
+    return usos;
+}
+function _maxId(lista) { return lista.reduce((m, x) => Math.max(m, parseInt(x.id, 10) || 0), 0); }
+
+/** Crea (id = null) o actualiza. Devuelve [ok, mensaje]. */
+function tipologias_guardar(inp, id) {
+    id = id === undefined ? null : id;
+    const codigo = trim(inp.codigo).toUpperCase();
+    const nombre = trim(String(inp.nombre ?? '').replace(/\s+/g, ' '));
+    const desc = trim(inp.descripcion);
+    const estado = String(inp.estado ?? '1') === '0' ? 0 : 1;
+    if (!/^[A-Z0-9_]{2,10}$/.test(codigo)) return [false, 'La sigla debe tener entre 2 y 10 caracteres: letras, números o guion bajo (ej. SST).'];
+    if (mb_strlen(nombre) < 3 || mb_strlen(nombre) > 60) return [false, 'El nombre debe tener entre 3 y 60 caracteres.'];
+    if (mb_strlen(desc) > 300) return [false, 'La descripción no puede superar los 300 caracteres.'];
+    const lista = tipologias_todas();
+    let previo = null;
+    for (const t of lista) {
+        if (id !== null && parseInt(t.id, 10) === id) { previo = t; continue; }
+        if (strcasecmp(t.codigo, codigo) === 0) return [false, `Ya existe una tipología con la sigla ${codigo}.`];
+        if (mb_strtolower(t.nombre) === mb_strtolower(nombre)) return [false, `Ya existe una tipología llamada «${nombre}».`];
+    }
+    if (id !== null && !previo) return [false, 'La tipología no existe.'];
+    if (id === null) {
+        lista.push({ id: _maxId(lista) + 1, codigo, nombre, descripcion: desc, estado, fecha_creacion: _fechaHoraSeg() });
+        return tipologias_escribir(lista) ? [true, `Tipología «${nombre}» creada correctamente.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    if (codigo !== previo.codigo && tipologias_en_uso(previo.codigo) > 0) {
+        return [false, `No se puede cambiar la sigla de ${previo.codigo}: ya la usan tipos de novedad o novedades registradas. Puedes editar el nombre y la descripción.`];
+    }
+    if (estado === 0 && parseInt(previo.estado, 10) === 1 && tipologias_activas().length <= 1) return [false, 'Debe quedar al menos una tipología activa.'];
+    for (const t of lista) {
+        if (parseInt(t.id, 10) !== id) continue;
+        t.codigo = codigo; t.nombre = nombre; t.descripcion = desc; t.estado = estado;
+        break;
+    }
+    return tipologias_escribir(lista) ? [true, `Tipología «${nombre}» actualizada correctamente.`] : [false, 'No se pudo guardar el cambio.'];
+}
+function tipologias_cambiar_estado(id) {
+    const lista = tipologias_todas();
+    for (const t of lista) {
+        if (parseInt(t.id, 10) !== id) continue;
+        if (parseInt(t.estado, 10) === 1 && tipologias_activas().length <= 1) return [false, 'Debe quedar al menos una tipología activa.'];
+        t.estado = parseInt(t.estado, 10) === 1 ? 0 : 1;
+        const texto = t.estado === 1 ? 'activada' : 'inactivada';
+        return tipologias_escribir(lista) ? [true, `«${t.nombre}» fue ${texto}.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    return [false, 'La tipología no existe.'];
+}
+/** Elimina solo si ningún tipo de novedad ni novedad la usa. */
+function tipologias_eliminar(id) {
+    const t = tipologias_obtener(id);
+    if (!t) return [false, 'La tipología no existe.'];
+    if (parseInt(t.estado, 10) === 1 && tipologias_activas().length <= 1) return [false, 'Debe quedar al menos una tipología activa.'];
+    const usos = tipologias_en_uso(t.codigo);
+    if (usos > 0) return [false, `No se puede eliminar «${t.nombre}»: la usan ${usos} tipo(s) de novedad o novedad(es). Inactívala para ocultarla sin perder el historial.`];
+    return tipologias_escribir(tipologias_todas().filter(x => parseInt(x.id, 10) !== id)) ? [true, `«${t.nombre}» fue eliminada.`] : [false, 'No se pudo guardar el cambio.'];
+}
+
+// ══ tipos_operacion.php ════════════════════════════════════════════════════════════════════════════════════════════════
+function tipos_operacion_escribir(lista) { return db_escribir('tipos_operacion', lista); }
+function tipos_operacion_todos() { const l = db_leer('tipos_operacion'); return Array.isArray(l) ? l : []; }
+function tipos_operacion_activos() { return tipos_operacion_todos().filter(t => parseInt(t.estado ?? 0, 10) === 1); }
+function tipos_operacion_obtener(id) { return tipos_operacion_todos().find(t => parseInt(t.id, 10) === id) || null; }
+/** Mapa clave => nombre (incluye inactivos, para mostrar datos históricos). */
+function tipos_operacion_nombres() { const m = {}; tipos_operacion_todos().forEach(t => { m[t.clave] = t.nombre; }); return m; }
+/** Activos + el seleccionado actualmente aunque esté inactivo (para no perder un filtro vigente). */
+function tipos_operacion_para_filtro(seleccionada) {
+    seleccionada = seleccionada || '';
+    const lista = tipos_operacion_activos();
+    if (seleccionada !== '' && !lista.some(t => t.clave === seleccionada)) {
+        const t = tipos_operacion_todos().find(x => x.clave === seleccionada);
+        if (t) lista.push(t);
+    }
+    return lista;
+}
+function tipos_operacion_slug(texto) {
+    let t = String(texto).replace(/[áàä]/gi, 'a').replace(/[éèë]/gi, 'e').replace(/[íìï]/gi, 'i').replace(/[óòö]/gi, 'o').replace(/[úùü]/gi, 'u').replace(/ñ/gi, 'n');
+    t = t.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
+    return t !== '' ? t : 'operacion';
+}
+/** Cuántas novedades (registradas o parametrizadas) usan esta clave. */
+function tipos_operacion_en_uso(clave) {
+    let usos = 0;
+    ['novedades', 'novedades_custom'].forEach(nombre => {
+        Object.values(db_leer(nombre)).forEach(n => {
+            if (n && typeof n === 'object') {
+                const ops = n.tipo_operacion;
+                if ((Array.isArray(ops) ? ops : (ops ? [ops] : [])).includes(clave)) usos++;
+            }
+        });
+    });
+    return usos;
+}
+function tipos_operacion_guardar(inp, id) {
+    id = id === undefined ? null : id;
+    const codigo = trim(inp.codigo).toUpperCase();
+    const nombre = trim(String(inp.nombre ?? '').replace(/\s+/g, ' '));
+    const desc = trim(inp.descripcion);
+    const estado = String(inp.estado ?? '1') === '0' ? 0 : 1;
+    if (!/^[A-Z0-9_]{2,10}$/.test(codigo)) return [false, 'La sigla debe tener entre 2 y 10 caracteres: letras, números o guion bajo (ej. EXP).'];
+    if (mb_strlen(nombre) < 3 || mb_strlen(nombre) > 60) return [false, 'El nombre debe tener entre 3 y 60 caracteres.'];
+    if (mb_strlen(desc) > 300) return [false, 'La descripción no puede superar los 300 caracteres.'];
+    const lista = tipos_operacion_todos();
+    for (const t of lista) {
+        if (id !== null && parseInt(t.id, 10) === id) continue;
+        if (strcasecmp(t.codigo, codigo) === 0) return [false, `Ya existe un tipo de operación con la sigla ${codigo}.`];
+        if (mb_strtolower(t.nombre) === mb_strtolower(nombre)) return [false, `Ya existe un tipo de operación llamado «${nombre}».`];
+    }
+    if (id === null) {
+        const claves = lista.map(t => t.clave);
+        const base = tipos_operacion_slug(nombre); let clave = base;
+        for (let i = 2; claves.includes(clave); i++) clave = base + '_' + i;
+        lista.push({ id: _maxId(lista) + 1, codigo, clave, nombre, descripcion: desc, estado, fecha_creacion: _fechaHoraSeg() });
+        return tipos_operacion_escribir(lista) ? [true, `Tipo de operación «${nombre}» creado correctamente.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    let encontrado = false;
+    for (const t of lista) {
+        if (parseInt(t.id, 10) !== id) continue;
+        if (estado === 0 && parseInt(t.estado, 10) === 1 && tipos_operacion_activos().length <= 1) return [false, 'Debe quedar al menos un tipo de operación activo.'];
+        t.codigo = codigo; t.nombre = nombre; t.descripcion = desc; t.estado = estado;
+        encontrado = true;
+        break;
+    }
+    if (!encontrado) return [false, 'El tipo de operación no existe.'];
+    return tipos_operacion_escribir(lista) ? [true, `Tipo de operación «${nombre}» actualizado correctamente.`] : [false, 'No se pudo guardar el cambio.'];
+}
+function tipos_operacion_cambiar_estado(id) {
+    const lista = tipos_operacion_todos();
+    for (const t of lista) {
+        if (parseInt(t.id, 10) !== id) continue;
+        if (parseInt(t.estado, 10) === 1 && tipos_operacion_activos().length <= 1) return [false, 'Debe quedar al menos un tipo de operación activo.'];
+        t.estado = parseInt(t.estado, 10) === 1 ? 0 : 1;
+        const texto = t.estado === 1 ? 'activado' : 'inactivado';
+        return tipos_operacion_escribir(lista) ? [true, `«${t.nombre}» fue ${texto}.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    return [false, 'El tipo de operación no existe.'];
+}
+function tipos_operacion_eliminar(id) {
+    const t = tipos_operacion_obtener(id);
+    if (!t) return [false, 'El tipo de operación no existe.'];
+    if (parseInt(t.estado, 10) === 1 && tipos_operacion_activos().length <= 1) return [false, 'Debe quedar al menos un tipo de operación activo.'];
+    const usos = tipos_operacion_en_uso(t.clave);
+    if (usos > 0) return [false, `No se puede eliminar «${t.nombre}»: está en ${usos} novedad(es). Inactívalo para ocultarlo sin perder el historial.`];
+    return tipos_operacion_escribir(tipos_operacion_todos().filter(x => parseInt(x.id, 10) !== id)) ? [true, `«${t.nombre}» fue eliminado.`] : [false, 'No se pudo guardar el cambio.'];
+}
+/** Mapa clave => sigla (el código del tipo de operación: EXP, IMP…), incluye inactivos. */
+function tipos_operacion_siglas() { const m = {}; tipos_operacion_todos().forEach(t => { m[t.clave] = t.codigo || String(t.clave).toUpperCase(); }); return m; }
+/** Operaciones como HTML ya escapado. Por defecto el nombre completo; con sigla = true la sigla compacta (EXP, IMP…) con el nombre como ayuda. */
+function tipos_operacion_etiqueta(claves, sigla) {
+    const nombres = tipos_operacion_nombres(), siglas = tipos_operacion_siglas();
+    return (claves || []).map(c => {
+        const cod = siglas[c] || String(c).toUpperCase();
+        const nombre = nombres[c] || cod;
+        return sigla ? '<abbr title="' + h(nombre) + '">' + h(cod) + '</abbr>' : h(nombre);
+    }).join(', ');
+}
+
+// ══ organizaciones_store.php ═══════════════════════════════════════════════════════════════════════════════════════════
+function organizaciones_escribir(lista) { return db_escribir('organizaciones', lista); }
+function organizaciones_todas() { const l = db_leer('organizaciones'); return Array.isArray(l) ? l : []; }
+function organizaciones_obtener(id) { return organizaciones_todas().find(o => parseInt(o.id, 10) === id) || null; }
+/** Tipos de actor conocidos (los de las organizaciones + los de los usuarios), ordenados. */
+function organizaciones_tipos_actor() {
+    const tipos = organizaciones_todas().map(o => o.tipo_actor);
+    Object.values(usuarios_todos()).forEach(u => tipos.push(u.tipo_actor));
+    return sort_natural_ci(array_unique(tipos.filter(Boolean)));
+}
+/** Mapa tipo_actor => [organizaciones activas], para el selector dependiente. */
+function organizaciones_por_tipo_activas() {
+    const mapa = {};
+    organizaciones_todas().forEach(o => { if (o.activo) (mapa[o.tipo_actor] = mapa[o.tipo_actor] || []).push({ nombre: o.nombre, ubicacion: o.ubicacion }); });
+    return mapa;
+}
+function organizaciones_guardar(inp, id) {
+    id = id === undefined ? null : id;
+    const tipo = trim(inp.tipo_actor);
+    const nombre = trim(String(inp.nombre ?? '').replace(/\s+/g, ' '));
+    const ubi = trim(String(inp.ubicacion ?? '').replace(/\s+/g, ' '));
+    if (tipo === '' || !/^[A-Za-z0-9_]{1,30}$/.test(tipo)) return [false, 'Indica un tipo de actor válido (letras, números o guion bajo).'];
+    if (mb_strlen(nombre) < 2 || mb_strlen(nombre) > 100) return [false, 'El nombre debe tener entre 2 y 100 caracteres.'];
+    if (mb_strlen(ubi) > 60) return [false, 'La ubicación no puede superar los 60 caracteres.'];
+    const lista = organizaciones_todas();
+    for (const o of lista) {
+        if (id !== null && parseInt(o.id, 10) === id) continue;
+        if (o.tipo_actor === tipo && mb_strtolower(o.nombre) === mb_strtolower(nombre) && mb_strtolower(o.ubicacion || '') === mb_strtolower(ubi)) {
+            return [false, `Ya existe «${nombre}» con ese tipo de actor y ubicación.`];
+        }
+    }
+    if (id === null) {
+        lista.push({ id: _maxId(lista) + 1, tipo_actor: tipo, nombre, ubicacion: ubi, activo: true });
+        return organizaciones_escribir(lista) ? [true, `Organización «${nombre}» creada correctamente.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    for (const o of lista) {
+        if (parseInt(o.id, 10) !== id) continue;
+        const antes = { tipo: o.tipo_actor, nombre: o.nombre };
+        o.tipo_actor = tipo; o.nombre = nombre; o.ubicacion = ubi;
+        if (!organizaciones_escribir(lista)) return [false, 'No se pudo guardar el cambio.'];
+        const movidos = (antes.tipo !== tipo || antes.nombre !== nombre) ? usuarios_renombrar_organizacion(antes.tipo, antes.nombre, nombre) : 0;
+        const extra = movidos ? ` Se actualizó también en ${movidos} usuario(s).` : '';
+        return [true, `Organización «${nombre}» actualizada correctamente.${extra}`];
+    }
+    return [false, 'La organización no existe.'];
+}
+function organizaciones_cambiar_estado(id) {
+    const lista = organizaciones_todas();
+    for (const o of lista) {
+        if (parseInt(o.id, 10) !== id) continue;
+        o.activo = !o.activo;
+        const txt = o.activo ? 'activada' : 'inactivada';
+        return organizaciones_escribir(lista) ? [true, `«${o.nombre}» fue ${txt}.`] : [false, 'No se pudo guardar el cambio.'];
+    }
+    return [false, 'La organización no existe.'];
+}
+
+// ══ enrutamiento.php ═══════════════════════════════════════════════════════════════════════════════════════════════════
+/** Dado el listado de actores respondentes, los usuarios activos del sistema que deben ser notificados. */
+function enrutamiento_obtener_respondentes_usuarios(actores_respondentes) {
+    const res = [];
+    Object.entries(usuarios_todos()).forEach(([uname, u]) => {
+        if (!u.activo) return;
+        if (actores_respondentes.includes(u.tipo_actor)) {
+            res.push({ usuario: uname, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion });
+        }
+    });
+    return res;
+}
+function enrutamiento_obtener_usuarios_ids(actores_respondentes) {
+    return enrutamiento_obtener_respondentes_usuarios(actores_respondentes).map(r => r.usuario);
+}
+
+// ══ storage.php (novedades y notificaciones) ═══════════════════════════════════════════════════════════════════════════
+function storage_leer_novedades() { return db_leer('novedades'); }
+function storage_leer_notificaciones() { return db_leer('notificaciones'); }
+function storage_escribir_notificaciones(n) { return db_escribir('notificaciones', n); }
+
+function storage_guardar_novedad(novedad) {
+    const todas = storage_leer_novedades();
+    novedad.updated_at = _fechaHoraSeg();   // timestamp de última actividad
+    todas[novedad.id] = novedad;
+    return db_escribir('novedades', todas);
+}
+function storage_actualizar_novedad(id, novedad) { return storage_guardar_novedad(novedad); }
+/** Solo las novedades guardadas (no las de ejemplo). */
+function storage_obtener_novedad(id) { return storage_leer_novedades()[id] || null; }
+
+/** Notifica ÚNICAMENTE a los usuarios elegidos en el formulario (respondentes_usuarios) y a admin / torre según las marcas del tipo. */
+function storage_notificar_respondentes(novedad) {
+    const notifs = storage_leer_notificaciones();
+    let uids = [];
+    (novedad.respondentes_usuarios || []).forEach(item => {
+        const uid = (item && typeof item === 'object') ? (item.usuario || '') : String(item);
+        if (uid !== '') uids.push(uid);
+    });
+    const custom = db_leer('novedades_custom');
+    const tipo = novedad.tipo_novedad || '';
+    const notificar_admin = (custom[tipo] && custom[tipo].notificar_admin) ?? true;
+    const notificar_torre = (custom[tipo] && custom[tipo].notificar_torre) ?? true;
+    if (notificar_admin || notificar_torre) {
+        Object.entries(usuarios_todos()).forEach(([uname, u]) => {
+            if (!(u.activo ?? true)) return;
+            if (notificar_admin && u.perfil === 'administrador') uids.push(uname);
+            if (notificar_torre && u.perfil === 'torre_control') uids.push(uname);
+        });
+    }
+    uids = array_unique(uids.filter(Boolean));
+    uids.forEach(uid => {
+        if (!notifs[uid]) notifs[uid] = [];
+        if (notifs[uid].some(n => n.novedad_id === novedad.id)) return;   // evitar duplicado para la misma novedad
+        notifs[uid].push({
+            novedad_id: novedad.id, tipo_novedad: novedad.tipo_novedad, organizacion: novedad.organizacion,
+            tipologia: novedad.tipologia || '', fecha: _fechaHoraSeg(), leida: false,
+        });
+    });
+    storage_escribir_notificaciones(notifs);
+}
+
+/** Notifica a los participantes de una novedad cuando hay un mensaje nuevo, excluyendo al autor. */
+function storage_notificar_respuesta(novedad, autor_uid, evento) {
+    evento = evento || 'respuesta';
+    const notifs = storage_leer_notificaciones();
+    let uids = [];
+    (novedad.respondentes_usuarios || []).forEach(uid => {
+        const u = (uid && typeof uid === 'object') ? (uid.usuario || '') : String(uid);
+        if (u) uids.push(u);
+    });
+    if (novedad.usuario_reportante) uids.push(novedad.usuario_reportante);
+    Object.entries(usuarios_todos()).forEach(([uname, u]) => {
+        if (!(u.activo ?? true)) return;
+        if (u.perfil === 'administrador' || u.perfil === 'torre_control') uids.push(uname);
+    });
+    uids = array_unique(uids.filter(Boolean));
+    uids.forEach(uid => {
+        if (uid === autor_uid) return;   // no auto-notificar
+        if (!notifs[uid]) notifs[uid] = [];
+        let encontrado = false;
+        for (const n of notifs[uid]) {
+            if (n.novedad_id === novedad.id) {
+                n.leida = false; n.fecha = _fechaHoraSeg(); n.ultimo_mensaje = true; n.evento = evento;
+                encontrado = true;
+                break;
+            }
+        }
+        if (!encontrado) {
+            notifs[uid].push({
+                novedad_id: novedad.id, tipo_novedad: novedad.tipo_novedad, organizacion: novedad.organizacion,
+                tipologia: novedad.tipologia || '', fecha: _fechaHoraSeg(), leida: false, ultimo_mensaje: true, evento,
+            });
+        }
+    });
+    storage_escribir_notificaciones(notifs);
+}
+function storage_touch_novedad(id) {
+    const todas = storage_leer_novedades();
+    if (todas[id]) { todas[id].updated_at = _fechaHoraSeg(); db_escribir('novedades', todas); }
+}
+function storage_marcar_leidas(usuario, novedad_id) {
+    const notifs = storage_leer_notificaciones();
+    if (!notifs[usuario]) return;
+    notifs[usuario].forEach(n => { if (n.novedad_id === novedad_id) n.leida = true; });
+    storage_escribir_notificaciones(notifs);
+}
+function storage_contar_no_leidas(usuario) {
+    const notifs = storage_leer_notificaciones();
+    return (notifs[usuario] || []).filter(n => !n.leida).length;
+}
+function storage_notificaciones_usuario(usuario) {
+    const notifs = storage_leer_notificaciones();
+    return (notifs[usuario] || []).slice().reverse();
+}
+
+/** Todas las novedades (ejemplos + guardadas; las guardadas pisan a las de ejemplo con el mismo id), de la más reciente a la más antigua. */
+function storage_todas_las_novedades() {
+    const ejemplo = clone(NA_SEED.novedades_ejemplo || {});
+    const todas = Object.assign({}, ejemplo, storage_leer_novedades());   // array_merge con claves de texto
+    return Object.values(todas)
+        .map((n, i) => [n, i])
+        .sort((a, b) => {
+            const ta = a[0].updated_at ?? a[0].fecha_creacion ?? '0', tb = b[0].updated_at ?? b[0].fecha_creacion ?? '0';
+            return strcmp(tb, ta) || a[1] - b[1];   // DESC, estable
+        })
+        .map(x => x[0]);
+}
+/** storage_todas_las_novedades()[$id] */
+function storage_novedad(id) { return storage_todas_las_novedades().find(n => n.id === id) || null; }
+
+/** Catálogo de tipos de novedad parametrizados y activos (con sus tipologías ya normalizadas), por clave. */
+function storage_catalogo_completo() {
+    const custom = db_leer('novedades_custom'), r = {};
+    Object.keys(custom).forEach(k => {
+        const n = custom[k];
+        n.tipologias = novedad_tipologias(n);
+        if (n.activo ?? true) r[k] = n;
+    });
+    return r;
+}
+function storage_nuevo_id() {
+    const todas = storage_leer_novedades();
+    let num = Object.keys(todas).length + 1, id;
+    do { id = 'NOV-' + date('Ymd') + '-' + str_pad_left(num, 3, '0'); num++; } while (todas[id]);
+    return id;
+}
+
+// ══ visibilidad.php ════════════════════════════════════════════════════════════════════════════════════════════════════
+/** Usuarios etiquetados por nombre en la novedad (respondentes_usuarios y destinatarios; ignora correos externos). */
+function novedad_usuarios_etiquetados(n) {
+    const res = {};
+    (n.respondentes_usuarios || []).forEach(it => {
+        const u = (it && typeof it === 'object') ? (it.usuario || '') : String(it);
+        if (u !== '') res[u] = true;
+    });
+    (n.destinatarios || []).forEach(d => {
+        const u = (d && typeof d === 'object') ? (d.usuario || '') : '';
+        if (u !== '' && !d.externo) res[u] = true;
+    });
+    return Object.keys(res);
+}
+/**
+ * Regla única de acceso a una novedad (tablero, exportación y detalle): permiso «Ver todas», quien la reportó,
+ * cualquier usuario etiquetado por nombre y, en el gestor, las dirigidas a su actor.
+ */
+function novedad_visible_para(n, perfil, usuario, actor) {
+    if (permisos_tiene(perfil, 'ver_todas')) return true;
+    if ((n.usuario_reportante || '') === usuario) return true;
+    if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;
+    return perfil === 'gestor' && (n.respondentes || []).includes(actor);
+}
+function novedad_visible_para_sesion(n) { return novedad_visible_para(n, SESSION.perfil || '', SESSION.usuario || '', SESSION.tipo_actor || ''); }
+function novedades_visibles_para_sesion() { return storage_todas_las_novedades().filter(novedad_visible_para_sesion); }
+
+// ══ Notificaciones (ajax/notificaciones.php) ═══════════════════════════════════════════════════════════════════════════
+function notif_accion(accion, novedad_id) {
+    const usuario = SESSION.usuario;
+    const notifs = storage_leer_notificaciones();
+    let mis = notifs[usuario] || [];
+    if (accion === 'toggle_leido') { for (const n of mis) { if (n.novedad_id === novedad_id) { n.leida = !(n.leida || false); break; } } }
+    else if (accion === 'eliminar') mis = mis.filter(n => n.novedad_id !== novedad_id);
+    else if (accion === 'marcar_todas_leidas') mis.forEach(n => { n.leida = true; });
+    else if (accion === 'limpiar_todas') mis = [];
+    else return { status: 'error', msg: 'Accion desconocida' };
+    notifs[usuario] = mis;
+    storage_escribir_notificaciones(notifs);
+    return { status: 'ok', no_leidas: mis.filter(n => !n.leida).length };
+}
