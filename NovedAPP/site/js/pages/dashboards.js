@@ -102,7 +102,9 @@ function dash_indicadores(lista) {
         'onchange="try{localStorage.setItem(\'novedapp.ind_dias\',this.value)}catch(e){};pintar(\'GET\',{},null)">' + opciones + '</select></h3>' +
         (sinResp.length ? '<a class="ind-num ind-num--alerta ind-num--link" href="' + h(R(REQUEST.route, { rol: 'sinresp', dias: dias, estado: 'abierta' })) + '" title="Ver estas novedades en la lista">' + sinResp.length + '</a>'
             : '<div class="ind-num">0</div>') +
-        (sinResp.length ? '<ul class="ind-lista">' + sinResp.slice(0, 3).map(n => '<li><a class="row-link" href="' + h(R('detalle_novedad', { id: n.id })) + '">' + h(n.id) + '</a> · ' + edad(n) + (edad(n) === 1 ? ' día' : ' días') + '</li>').join('') + '</ul>' + (sinResp.length > 3 ? '<div class="ind-nota">y ' + (sinResp.length - 3) + ' más</div>' : '') : '<div class="ind-sub">Todo atendido a tiempo</div>') +
+        // Nada del panel abre una novedad suelta: el resumen es texto y el número enlaza a la lista completa
+        (sinResp.length ? '<div class="ind-sub">La más antigua lleva <strong>' + edad(sinResp[0]) + (edad(sinResp[0]) === 1 ? ' día' : ' días') + '</strong> sin respuesta</div>' +
+            '<a class="ind-ver" href="' + h(R(REQUEST.route, { rol: 'sinresp', dias: dias, estado: 'abierta' })) + '">Ver las ' + sinResp.length + ' en la lista &rarr;</a>' : '<div class="ind-sub">Todo atendido a tiempo</div>') +
         '</div></div></details>' + banner;
 }
 function dash_kpi(ruta, estado, cls, etiqueta, valor) {

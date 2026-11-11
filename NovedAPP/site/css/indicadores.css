@@ -33,3 +33,4 @@ a.ind-num--link:hover { text-decoration:underline; }
 .ind-mini b { font-variant-numeric:tabular-nums; }
 .ind-mini .ind-mini--alerta, b.ind-mini--alerta { color:#b45309; }
 .ind-panel[open] .ind-mini { display:none; }
+.ind-ver { display:inline-block; margin-top:.4rem; font-size:.8rem; font-weight:600; }
