@@ -27,6 +27,51 @@ function dash_stats(lista) {
     lista.forEach(n => { if (n.estado in s) s[n.estado]++; });
     return s;
 }
+// ══ Indicadores propios: lo que reporto, lo que me reportan, tiempos de respuesta y novedades sin respuesta ══════════════
+function ind_dias() { try { const v = parseInt(window.localStorage.getItem('novedapp.ind_dias'), 10); return [1, 2, 3, 5, 7].includes(v) ? v : 3; } catch (e) { return 3; } }
+function ind_ms(f) { const t = new Date(String(f).replace(' ', 'T')).getTime(); return isNaN(t) ? null : t; }
+function ind_duracion(min) {
+    if (min === null || !isFinite(min)) return '—';
+    if (min < 60) return Math.max(1, Math.round(min)) + ' min';
+    if (min < 2880) return (min / 60).toFixed(1).replace('.', ',') + ' h';
+    return (min / 1440).toFixed(1).replace('.', ',') + ' días';
+}
+function ind_promedio(v) { return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+/** Minutos entre la creación y la primera respuesta (la de `autor`, si se indica); null si no la hay. */
+function ind_minutos_a_respuesta(n, autor) {
+    const r = (n.hilo || []).find(x => x.tipo === 'respuesta' && (!autor || x.autor === autor));
+    const a = ind_ms(n.fecha_creacion), b = r ? ind_ms(r.fecha) : null;
+    return a !== null && b !== null && b >= a ? (b - a) / 60000 : null;
+}
+function dash_indicadores(lista) {
+    const yo = SESSION.usuario, actor = SESSION.tipo_actor, dias = ind_dias(), ahora = Date.now();
+    const esMia = n => n.usuario_reportante === yo;
+    const rol = n => {   // principal = me la dirigieron a mí; copia = solo la sigo (novedades antiguas sin destinatarios: por usuario o por actor)
+        const r = novedad_rol_destinatario(n, yo);
+        if (r !== 'sin_destinatarios') return r;
+        const us = (n.respondentes_usuarios || []).map(u => (u && typeof u === 'object') ? u.usuario : u);
+        return (us.includes(yo) || (n.respondentes || []).includes(actor)) ? 'principal' : '';
+    };
+    const resumen = l => ({ total: l.length, activas: l.filter(n => ['abierta', 'en_gestion'].includes(n.estado)).length, resueltas: l.filter(n => n.estado === 'resuelta').length });
+    const reporto = lista.filter(esMia), dirigidas = lista.filter(n => !esMia(n) && rol(n) === 'principal'), copia = lista.filter(n => !esMia(n) && rol(n) === 'copia');
+    const meResponden = ind_promedio(reporto.map(n => ind_minutos_a_respuesta(n)).filter(v => v !== null));
+    const respondo = ind_promedio(dirigidas.map(n => ind_minutos_a_respuesta(n, yo)).filter(v => v !== null));
+    const sinResp = lista.filter(n => n.estado === 'abierta' && !(n.hilo || []).some(x => x.tipo === 'respuesta') && ind_ms(n.fecha_creacion) !== null && (ahora - ind_ms(n.fecha_creacion)) > dias * 86400000)
+        .sort((a, b) => ind_ms(a.fecha_creacion) - ind_ms(b.fecha_creacion));
+    const col = (tit, l, nota) => { const r = resumen(l); return '<div class="ind-col"><h3 class="ind-tit">' + tit + '</h3><div class="ind-num">' + r.total + '</div>' +
+        '<div class="ind-sub">' + r.activas + ' activas · ' + r.resueltas + ' resueltas</div>' + (nota ? '<div class="ind-nota">' + nota + '</div>' : '') + '</div>'; };
+    const edad = n => Math.floor((ahora - ind_ms(n.fecha_creacion)) / 86400000);
+    const opciones = [1, 2, 3, 5, 7].map(d => '<option value="' + d + '"' + (d === dias ? ' selected' : '') + '>' + d + (d === 1 ? ' día' : ' días') + '</option>').join('');
+    return '<details class="ind-panel" open><summary class="ind-resumen">Mis indicadores</summary><div class="ind-grid">' +
+        col('Lo que reporto', reporto, 'Me responden en <strong>' + ind_duracion(meResponden) + '</strong>') +
+        col('Me reportan', dirigidas, 'Respondo en <strong>' + ind_duracion(respondo) + '</strong>') +
+        col('En copia', copia, 'Solo las sigo') +
+        '<div class="ind-col ind-col--alerta"><h3 class="ind-tit">Sin respuesta hace más de <select class="ind-dias" aria-label="Días sin respuesta" ' +
+        'onchange="try{localStorage.setItem(\'novedapp.ind_dias\',this.value)}catch(e){};pintar(\'GET\',{},null)">' + opciones + '</select></h3>' +
+        '<div class="ind-num' + (sinResp.length ? ' ind-num--alerta' : '') + '">' + sinResp.length + '</div>' +
+        (sinResp.length ? '<ul class="ind-lista">' + sinResp.slice(0, 3).map(n => '<li><a class="row-link" href="' + h(R('detalle_novedad', { id: n.id })) + '">' + h(n.id) + '</a> · ' + edad(n) + (edad(n) === 1 ? ' día' : ' días') + '</li>').join('') + '</ul>' + (sinResp.length > 3 ? '<div class="ind-nota">y ' + (sinResp.length - 3) + ' más</div>' : '') : '<div class="ind-sub">Todo atendido a tiempo</div>') +
+        '</div></div></details>';
+}
 function dash_kpi(ruta, estado, cls, etiqueta, valor) {
     return '<a href="' + h(kpi_href(ruta, estado)) + '" class="kpi-card ' + cls + '"' + kpi_actual(REQUEST_F.estado, REQUEST_F.estados, estado) + '>' +
         '<span class="kpi-val">' + valor + '</span><span class="kpi-lbl">' + etiqueta + '</span></a>';
@@ -66,7 +111,7 @@ function dash_montar_panel(raiz, ctx) { if (window.NA.panel) window.NA.panel.ini
 // ══ Administrador ════════════════════════════════════════════════════════════════════════════════════════════════════
 NA.pages.dashboard_admin = {
     title: 'Dashboard',
-    css: ['dashboard.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
+    css: ['indicadores.css', 'dashboard.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         verificar_sesion();
         exigir_capacidad('ver_dashboard');
@@ -135,7 +180,7 @@ NA.pages.dashboard_admin = {
             ['reporte', 'Reportes', stats.reporte, 'kpi-card--reporte'], ['resuelta', 'Resueltas', stats.resuelta, 'kpi-card--resuelta'], ['todas', 'Total', stats.total, 'kpi-card--total']];
         let o = '<div class="card"><div class="db-wrap"><nav class="kpi-strip" aria-label="Filtrar por estado">' + kpis.map(([k_val, k_lbl, k_n, k_cls]) =>
             '<a href="' + h(db_url(params_base, { estado: k_val })) + '" class="kpi-card ' + k_cls + '"' + (!f_estados.length && f_estado === k_val ? ' aria-current="true"' : '') + '>' +
-            '<span class="kpi-val">' + k_n + '</span><span class="kpi-lbl">' + k_lbl + '</span></a>').join('') + '</nav>';
+            '<span class="kpi-val">' + k_n + '</span><span class="kpi-lbl">' + k_lbl + '</span></a>').join('') + '</nav>' + dash_indicadores(todas);
 
         o += '<form method="get" data-route="dashboard_admin" id="db-form"><input type="hidden" name="estado" value="' + h(f_estado) + '"><div class="db-toolbar">' +
             '<div class="db-search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
@@ -221,7 +266,7 @@ NA.pages.dashboard_admin = {
 // ══ Torre de control ═════════════════════════════════════════════════════════════════════════════════════════════════
 NA.pages.dashboard_torre = {
     title: 'Torre de Control',
-    css: ['dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
+    css: ['indicadores.css', 'dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         verificar_sesion();   // torre_control pasa por es_supervision()
         exigir_capacidad('ver_dashboard');
@@ -253,7 +298,7 @@ NA.pages.dashboard_torre = {
         let o = '<div class="card"><div class="db-wrap"><nav class="kpi-strip" aria-label="Filtrar por estado">' +
             dash_kpi(base, 'abierta', 'kpi-card--primary', 'Abiertas', stats.abierta) + dash_kpi(base, 'en_gestion', 'kpi-card--gestion', 'En Gestión', stats.en_gestion) +
             dash_kpi(base, 'reporte', 'kpi-card--reporte', 'Reportes', stats.reporte) + dash_kpi(base, 'resuelta', 'kpi-card--resuelta', 'Resueltas', stats.resuelta) +
-            dash_kpi(base, 'todas', 'kpi-card--total', 'Total', stats.total) + '</nav>';
+            dash_kpi(base, 'todas', 'kpi-card--total', 'Total', stats.total) + '</nav>' + dash_indicadores(todas);
         o += '<form method="get" data-route="dashboard_torre" id="db-form"><div class="db-toolbar">' +
             '<input type="text" name="search" class="db-search" placeholder="Buscar por ID, novedad u organizacion..." value="' + h(f_search) + '">' +
             dash_tabs(base, f_estado, f_estados) +
@@ -315,7 +360,7 @@ function dash_simple(ctx, cfg) {
     let o = '<div class="card"><div class="db-wrap">' + dash_alerta_respuestas(mis) + '<nav class="kpi-strip" aria-label="Filtrar por estado">' +
         dash_kpi(base, 'abierta', 'kpi-card--primary', 'Abiertas', stats.abierta) + dash_kpi(base, 'en_gestion', 'kpi-card--gestion', 'En Gestión', stats.en_gestion) +
         dash_kpi(base, 'reporte', 'kpi-card--reporte', 'Reportes', stats.reporte) + dash_kpi(base, 'resuelta', 'kpi-card--resuelta', 'Resueltas', stats.resuelta) +
-        dash_kpi(base, 'todas', 'kpi-card--total', 'Total mis novedades', stats.total) + '</nav>';
+        dash_kpi(base, 'todas', 'kpi-card--total', 'Total mis novedades', stats.total) + '</nav>' + dash_indicadores(mis);
     o += '<form method="get" data-route="' + base + '"><div class="db-toolbar">' +
         '<input type="text" name="search" class="db-search" placeholder="Buscar por ID, novedad u organizacion..." value="' + h(f_search) + '">' + dash_tabs(base, f_estado, f_estados) +
         '<div class="dr-x2"><a href="' + h(R('exportar_excel', gq)) + '" data-export class="btn btn--outline btn--sm" title="Exporta tus novedades con los filtros actuales">Exportar</a>' +
@@ -339,7 +384,7 @@ const dash_flecha = n => '<td><a href="' + h(R('detalle_novedad', { id: n.id }))
 
 NA.pages.dashboard_gestor = {
     title: 'Mis Novedades',
-    css: ['dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
+    css: ['indicadores.css', 'dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         return dash_simple(ctx, {
             perfil: 'gestor', ruta: 'dashboard_gestor', cta: '+ Nueva Novedad', iconoVacio: '&#10003;',
@@ -365,7 +410,7 @@ NA.pages.dashboard_gestor = {
 
 NA.pages.dashboard_reportante = {
     title: 'Mis Novedades',
-    css: ['dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
+    css: ['indicadores.css', 'dashboard.css', 'dashboard_roles.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         return dash_simple(ctx, {
             ruta: 'dashboard_reportante', cta: '+ Registrar Novedad', iconoVacio: '+',

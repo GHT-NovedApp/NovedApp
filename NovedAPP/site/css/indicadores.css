@@ -1,0 +1,19 @@
+/* css/indicadores.css — Panel «Mis indicadores» de los tableros */
+.ind-panel { margin:.2rem 0 .9rem; border:1px solid var(--border-soft, #d5e6dc); border-radius:12px; background:#fff; }
+.ind-resumen { cursor:pointer; padding:.6rem .95rem; font-size:.78rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--text-muted, #64748b); list-style:none; border-radius:12px; }
+.ind-resumen::-webkit-details-marker { display:none; }
+.ind-resumen::after { content:"▾"; float:right; transition:transform .2s; }
+.ind-panel:not([open]) .ind-resumen::after { transform:rotate(-90deg); }
+.ind-resumen:focus-visible { outline:2px solid var(--secondary-dark, #2d6e31); outline-offset:-2px; }
+.ind-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0; border-top:1px solid var(--border-soft, #d5e6dc); }
+.ind-col { padding:.8rem 1rem; border-right:1px solid var(--border-soft, #d5e6dc); min-width:0; }
+.ind-col:last-child { border-right:0; }
+.ind-tit { margin:0 0 .25rem; font-size:.78rem; font-weight:700; color:var(--text-muted, #64748b); display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+.ind-num { font-size:1.9rem; font-weight:800; line-height:1.1; color:var(--primary-color, #20431d); font-variant-numeric:tabular-nums; }
+.ind-num--alerta { color:#b45309; }
+.ind-sub { font-size:.8rem; color:var(--text-muted, #64748b); margin-top:.15rem; }
+.ind-nota { font-size:.8rem; margin-top:.35rem; color:var(--text-main, #1e293b); font-variant-numeric:tabular-nums; }
+.ind-dias { font:inherit; font-size:.78rem; padding:.1rem .3rem; border:1px solid var(--border-soft, #d5e6dc); border-radius:6px; background:#fff; }
+.ind-lista { list-style:none; margin:.35rem 0 0; padding:0; font-size:.8rem; }
+.ind-lista li { padding:.1rem 0; }
+@media (max-width:640px) { .ind-col { border-right:0; border-bottom:1px solid var(--border-soft, #d5e6dc); } .ind-col:last-child { border-bottom:0; } }

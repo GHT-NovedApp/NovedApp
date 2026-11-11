@@ -24,3 +24,10 @@ php -S 127.0.0.1:8099 -t NovedAPP/site                                          
 
 `relacion_siglas.json` es editable: poner el nombre exacto de la organización en una sigla con `null` y volver a ejecutar el importador.
 Cuando Jorge entregue la tabla de nodos de ERC (sigla → nombre de la finca) se reemplaza esta relación por la oficial.
+
+## Completar los tipos de novedad con el CSV de Operativas (opcional)
+Agrega `--oper="C:/ruta/Listado_Novedades_Operativas.csv"` al importador y cada tipo del catálogo que aparezca en el CSV recibe:
+- sus **datos necesarios** como «campos del formulario» **opcionales** (en Parametrización → Tipos de Novedad se marcan los que deben bloquear el envío);
+- su texto de **qué adjuntar**, que se muestra junto a «Adjuntar evidencia».
+
+Los datos que ya tienen campo en un grupo habilitado (conductor, placa, EAI en Terrestre; MAWB, HAWB en Aéreo) no se repiten. La instrucción «copiar a SST de su empresa» no es un campo y no se importa.
