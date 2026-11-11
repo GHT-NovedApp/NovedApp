@@ -96,8 +96,18 @@
             const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
             // Cuentas de ERC: datos de contacto bajo el usuario (los conductores se muestran en su propia sección)
             const info_erc = u => {
-                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || '', Array.isArray(u.sedes) && u.sedes.length ? 'Sedes ' + u.sedes.join(', ') : ''].filter(Boolean);
+                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || ''].filter(Boolean);
                 return partes.length ? '<span class="pz-erc">' + h(partes.join(' · ')) + '</span>' : '';
+            };
+            // Sedes de cada usuario: «Todas (9)» o las que tiene asignadas
+            const sedes_org = {};
+            organizaciones_todas().forEach(o => { sedes_org[o.tipo_actor + '|' + o.nombre] = (o.sedes || []).filter(x => x.activa !== false).map(x => x.codigo); });
+            const sedes_u = u => {
+                const tot = sedes_org[u.tipo_actor + '|' + u.organizacion] || [];
+                if (!tot.length) return '';
+                const mias = (Array.isArray(u.sedes) ? u.sedes : []).filter(c => tot.includes(c));
+                return '<span class="pz-sedes-u' + (mias.length && mias.length < tot.length ? ' pz-sedes-u--parcial' : '') + '">' +
+                    (mias.length && mias.length < tot.length ? 'Sedes: ' + h(mias.join(', ')) : 'Todas las sedes (' + tot.length + ')') + '</span>';
             };
             const n_conductores = Object.values(usuarios).filter(u => u.tipo_actor === 'CONDUCTOR').length;
             const n_usuarios = Object.keys(usuarios).length - n_conductores;
@@ -112,7 +122,7 @@
                     '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
                     '<code class="pz-user">' + h(k) + '</code>' + info_erc(u) + '</td>' +
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
-                    '<td><span class="pz-org">' + h(u.organizacion || '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span></td>' +
+                    '<td><span class="pz-org">' + h(u.organizacion || '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span>' + sedes_u(u) + '</td>' +
                     '<td>' + badge_permiso(u.perfil) +
                     (u.perfil === 'torre_control' && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
                     '<td><span class="pz-badge pz-estado ' + (activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></td><td>';
@@ -182,10 +192,13 @@
                 '<div class="pz-field"><label for="u-org">Organización / Finca <span class="req">*</span></label>' +
                 '<select id="u-org" name="organizacion" required disabled><option value="">Primero elige el tipo de actor</option></select>' +
                 '<small class="pz-help"><a href="' + R('admin_organizaciones') + '">¿No aparece? Créala en Fincas y Organizaciones</a></small></div>' +
-                '<div class="pz-field pz-field--full" id="u-sedes-wrap" hidden><label>Sedes con acceso</label><input type="hidden" name="sedes_form" value="1">' +
-                '<div id="u-sedes" class="pz-sedes-checks"></div>' +
-                '<small class="pz-help">Marca las sedes que puede ver y en las que puede reportar. Con todas marcadas (o ninguna) ve todas las de su organización, incluidas las que se agreguen después.</small></div>' +
                 '</div></fieldset>' +
+                '<fieldset class="pz-group" id="u-sedes-group"><legend>Sedes con acceso</legend><input type="hidden" name="sedes_form" value="1">' +
+                '<p class="pz-group__hint" id="u-sedes-hint">Qué sedes de su organización puede ver la persona y en cuáles puede reportar novedades.</p>' +
+                '<div class="pz-sedes-acc" id="u-sedes-acc" hidden><button type="button" class="pz-btn" id="u-sedes-todas">Marcar todas</button><button type="button" class="pz-btn" id="u-sedes-ninguna">Quitar todas</button>' +
+                '<span class="pz-sedes-cuenta" id="u-sedes-cuenta"></span></div>' +
+                '<div id="u-sedes" class="pz-sedes-checks"></div>' +
+                '<p class="pz-sedes-nota" id="u-sedes-nota"></p></fieldset>' +
                 '<fieldset class="pz-group" id="u-permisos-group"><legend>Permisos del sistema</legend>' +
                 '<p class="pz-group__hint" id="u-permisos-hint">Qué puede hacer la persona dentro de la aplicación.</p>' +
                 '<div class="pz-perms">' + cardsPerm + '</div>' +
@@ -242,19 +255,29 @@
             }
             // Sedes de la organización elegida: casillas (todas marcadas = todas las sedes)
             function pintarSedes(actor, org, marcadas) {
-                const wrap = $('u-sedes-wrap'), caja = $('u-sedes');
+                const caja = $('u-sedes'), nota = $('u-sedes-nota'), acc = $('u-sedes-acc');
                 const o = ((ORGS[actor] || []).find(x => x.nombre === org)) || null;
                 const lista = (o && o.sedes) || [];
                 caja.innerHTML = '';
-                wrap.hidden = lista.length === 0;
+                acc.hidden = lista.length === 0;
+                nota.innerHTML = !org ? 'Elige primero la organización para ver sus sedes.'
+                    : (lista.length === 0 ? 'Esta organización no tiene sedes: ve todo lo suyo. Puedes crearlas en <a href="' + R('admin_organizaciones') + '">Fincas y Organizaciones</a>.' : '');
                 const todas = !marcadas || marcadas.length === 0;
                 lista.forEach(s => {
                     const l = document.createElement('label'); l.className = 'pz-check pz-sede-check';
                     const i = document.createElement('input'); i.type = 'checkbox'; i.name = 'sedes[]'; i.value = s.codigo; i.checked = todas || marcadas.includes(s.codigo);
                     l.appendChild(i); l.appendChild(document.createTextNode(' ' + s.codigo + ' · ' + s.nombre));
+                    i.addEventListener('change', contarSedes);
                     caja.appendChild(l);
                 });
+                contarSedes();
             }
+            function contarSedes() {
+                const t = document.querySelectorAll('#u-sedes input').length, m = document.querySelectorAll('#u-sedes input:checked').length;
+                $('u-sedes-cuenta').textContent = t ? (m === 0 || m === t ? 'Ve todas las sedes (' + t + ')' : m + ' de ' + t + ' sedes') : '';
+            }
+            $('u-sedes-todas').addEventListener('click', () => { document.querySelectorAll('#u-sedes input').forEach(i => { i.checked = true; }); contarSedes(); });
+            $('u-sedes-ninguna').addEventListener('click', () => { document.querySelectorAll('#u-sedes input').forEach(i => { i.checked = false; }); contarSedes(); });
             $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); pintarSedes(this.value, '', []); });
             $('u-org').addEventListener('change', function () { pintarSedes($('u-actor').value, this.value, []); });
 
