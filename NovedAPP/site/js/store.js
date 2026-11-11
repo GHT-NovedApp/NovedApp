@@ -139,6 +139,10 @@ function sigla_de_usuario(texto) {
 function login_filtro_sigla(texto) {
     const sigla = sigla_de_usuario(texto);
     if (!sigla) return { sigla: '', conocida: false, vacio: true };
+    // Las cuentas propias de NovedApp (admin, torre_control, gestores de demostración) no llevan sigla de empresa: no se filtran.
+    const t = String(texto || '').trim().toLowerCase(), existente = usuarios_obtener(t);
+    if (existente && !existente.sigla) return null;
+    if (t.indexOf('-') < 0 && !existente && !sedes_buscar_sigla(sigla)) return null;   // sin prefijo y sin cuenta: lo dirá «Usuario no encontrado»
     const hit = sedes_buscar_sigla(sigla);
     if (hit) {
         return { sigla, conocida: true, organizacion: hit.org.nombre, tipos: [hit.org.tipo_actor], n: 0, provisional: false, sede: hit.sede ? hit.sede.nombre : '', sedes: (hit.org.sedes || []).length };
