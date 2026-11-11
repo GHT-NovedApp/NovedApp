@@ -173,7 +173,9 @@
         o += '<div id="cfg-panel-3" class="cfg-panel" style="display:none"><div class="an-x41"><div><label class="field-label an-x56">Comportamiento de la novedad</label><div class="an-x57">' +
             flag('requiere_respuesta', 'f-req-resp', '&#128204;', 'Requiere respuesta', 'El gestor debe responder esta novedad') +
             flag('requiere_adjunto', 'f-req-adj', '&#128206;', 'Requiere adjunto', 'El usuario debe adjuntar evidencia') +
-            '</div></div><div><label class="field-label an-x56">Grupos de informacion adicional</label><div class="an-x57">' +
+            '</div><div style="margin-top:.7rem"><label class="field-label an-x56" for="f-adj-txt">Qué adjuntar <span class="an-x28">— indicación opcional</span></label>' +
+            '<input type="text" id="f-adj-txt" name="adjuntar_texto" maxlength="200" class="form-control" placeholder="Ej: Foto de la caja dañada"></div></div>' +
+            '<div><label class="field-label an-x56">Grupos de informacion adicional</label><div class="an-x57">' +
             flag('involucra_terrestre', 'f-terr', '&#128666;', 'Grupo Terrestre', 'OTT, conductor, placa, EAI, UC. Se pide solo si el usuario de «Dirigido a» es OTT (una copia no lo exige)') +
             flag('involucra_vuelo', 'f-vuelo', '&#9992;', 'Grupo Aereo', 'MAWB, HAWB, vuelo, cajas') +
             flag('involucra_tiempos', 'f-tiemp', '&#9200;', 'Tiempos Logísticos', 'Arribo, cargue, TPCC, metricas') +
@@ -263,6 +265,7 @@
                     descripcion: trim(d.descripcion || ''),
                     requiere_respuesta: dd('requiere_respuesta'),
                     requiere_adjunto: dd('requiere_adjunto'),
+                    adjuntar_texto: trim(d.adjuntar_texto || ''),
                     involucra_terrestre: dd('involucra_terrestre'),
                     involucra_vuelo: dd('involucra_vuelo'),
                     involucra_tiempos: dd('involucra_tiempos'),
@@ -365,6 +368,7 @@
                 $('f-desc').value = n.descripcion || '';
                 $('f-req-resp').checked = !!n.requiere_respuesta;
                 $('f-req-adj').checked = !!n.requiere_adjunto;
+                $('f-adj-txt').value = n.adjuntar_texto || '';
                 $('f-terr').checked = !!n.involucra_terrestre;
                 $('f-vuelo').checked = !!n.involucra_vuelo;
                 $('f-tiemp').checked = !!n.involucra_tiempos;
@@ -379,6 +383,8 @@
                 cntBadge('actores_reportantes[]', 'badge-rep'); cntBadge('actores_respondentes[]', 'badge-res'); cntBadge('actores_etiquetables[]', 'badge-etiq');
                 renderBadges('rep'); renderBadges('res'); renderBadges('etiq');
                 (n.info_necesaria || []).forEach(c => addInfo(c.nombre, c.tipo));
+                // Campos del formulario (opcionales o marcados como obligatorios): si no se cargan aquí, al guardar se perderían
+                (n.campos || []).forEach(c => addCampo(c.nombre, c.tipo, c.requerido));
                 // Campos por grupo (si no hay configuracion previa, todos marcados)
                 document.querySelectorAll('input[name^="cg["]').forEach(cb => {
                     const g = cb.name.match(/^cg\[(\w+)\]/)[1], sel = (n.campos_grupo || {})[g];
@@ -407,6 +413,7 @@
             const fna = $('f-notif-admin'); if (fna) fna.checked = true;
             const fnt = $('f-notif-torre'); if (fnt) fnt.checked = true;
             ['f-req-resp', 'f-req-adj', 'f-terr', 'f-vuelo', 'f-tiemp'].forEach(id => { const e = $(id); if (e) e.checked = false; });
+            const adjTxt = $('f-adj-txt'); if (adjTxt) adjTxt.value = '';
             document.querySelectorAll('input[name="tipo_operacion[]"],input[name="m_eje"],input[name="tipologia"],input[name="actores_reportantes[]"],input[name="actores_respondentes[]"],input[name="actores_etiquetables[]"]').forEach(i => {
                 i.checked = false; const c = i.closest('.m-op-btn,.actor-check'); if (c) c.classList.remove('sel-radio', 'sel-check');
             });

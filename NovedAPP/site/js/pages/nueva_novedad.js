@@ -25,6 +25,8 @@
                 involucra_terrestre: n.involucra_terrestre || false,
                 involucra_vuelo: n.involucra_vuelo || false,
                 involucra_tiempos: n.involucra_tiempos || false,
+                requiere_adjunto: n.requiere_adjunto || false,
+                adjuntar_texto: n.adjuntar_texto || '',
                 causales: n.causales || [],
                 requiere_respuesta: n.requiere_respuesta || false,
                 actores_respondentes: ar,
@@ -75,6 +77,7 @@
       <span class="nn-x2">Actor</span>
       <strong>${h(SESSION.tipo_actor)}</strong>
       <span>${h(SESSION.organizacion)}</span>
+      ${(() => { const yo = usuarios_obtener(SESSION.usuario) || {}; const p = [yo.sigla ? 'Sigla ' + yo.sigla : '', yo.nodo && yo.nodo !== yo.sigla ? 'Nodo ' + yo.nodo : ''].filter(Boolean); return p.length ? '<span class="nn-x2" title="Tomado de tu cuenta">' + h(p.join(' · ')) + '</span>' : ''; })()}
     </div>
     <span class="nn-meta-fecha" id="nn-fecha-live"></span>
   </div>
@@ -146,6 +149,7 @@
             <select id="sel-actor-resp" class="dest-sel">
               <option value="">Seleccione un actor...</option>
             </select>
+            <small class="nn-ayuda" id="hint-principal" hidden></small>
           </div>
           <div>
             <span class="dest-label">Usuario Principal <span class="req">*</span></span>
@@ -253,6 +257,7 @@
           <label class="toggle-inline"><input type="checkbox" id="toggle-adjunto"><span class="ti-sw"></span>Adjuntar evidencia</label>
           <label class="toggle-inline"><input type="checkbox" id="toggle-correo"><span class="ti-sw"></span>Enviar copia por correo</label>
         </div>
+        <p class="nn-ayuda nn-adjunto-guia" id="adjunto-guia" hidden></p>
         <div class="nn-actions nn-x26">
           <a href="#" class="btn-cancelar" id="btn-cancelar-nn">Cancelar</a>
           <button type="submit" class="btn-guardar">Guardar Novedad</button>
@@ -452,9 +457,31 @@
                 const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'campo_custom_nombre[]'; hid.value = nombre;
                 wrap.appendChild(lb); wrap.appendChild(hid); wrap.appendChild(inp); body.appendChild(wrap);
             });
+            // Campos del formulario definidos en Parametrización: opcionales, salvo los marcados como obligatorios
+            const ya = new Set((nov.info_necesaria || []).map(c => c.nombre));
+            let hayObligatorios = (nov.info_necesaria || []).length > 0;
+            (nov.campos_custom || []).forEach(c => {
+                const nombre = String(c.nombre || '').trim(); if (!nombre || ya.has(nombre)) return;
+                const wrap = document.createElement('div'); wrap.className = 'campo-inline';
+                const lb = document.createElement('label'); lb.textContent = nombre + (c.requerido ? ' *' : '');
+                const inp = document.createElement(c.tipo === 'textarea' ? 'textarea' : 'input');
+                if (c.tipo !== 'textarea') inp.type = ['number', 'date'].includes(c.tipo) ? c.tipo : 'text';
+                inp.name = 'campo_custom_valor[]'; inp.required = !!c.requerido; inp.className = 'form-control';
+                if (c.requerido) hayObligatorios = true;
+                const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'campo_custom_nombre[]'; hid.value = nombre;
+                wrap.appendChild(lb); wrap.appendChild(hid); wrap.appendChild(inp); body.appendChild(wrap);
+            });
+            const sub = box.querySelector('.nn-sub'); if (sub) sub.textContent = hayObligatorios ? 'Información del evento (* obligatorio)' : 'Información del evento (opcional)';
             box.classList.toggle('hidden', !body.children.length);
+            // Qué adjuntar: indicación junto a «Adjuntar evidencia» (el adjunto sigue siendo voluntario salvo que el tipo lo exija)
+            const guia = $('adjunto-guia');
+            if (guia) {
+                const txt = String(nov.adjuntar_texto || '').trim();
+                guia.hidden = !txt; guia.textContent = txt ? 'Para este tipo se espera adjuntar: ' + txt.replace(/\.$/, '') + '.' : '';
+            }
         }
         function resetGrupos() {
+            const g0 = $('adjunto-guia'); if (g0) { g0.hidden = true; g0.textContent = ''; }
             aplicarCamposGrupo({});
             const ib = $('info-extra-body'); if (ib) { ib.innerHTML = ''; _infoGrupo = []; $('info-extra-box').classList.add('hidden'); }
             const ex = $('exp_id'); if (ex) ex.required = false;
@@ -501,6 +528,29 @@
             const pm = $('panel-agregar-mas'); if (pm) pm.style.display = 'none';
             _destinatarios = []; actualizarUI_destinatarios();
             if (respCont) respCont.classList.remove('hidden');
+            proponerPrincipal(filtrados);
+        }
+        // Respondente principal propuesto: el único actor del tipo o, si hay varios, lo que elegiste la última vez para ese tipo.
+        // Es solo una propuesta: queda visible en «Notificar a» y se puede cambiar.
+        function ultimoDest(titulo) {
+            try { const m = JSON.parse(window.localStorage.getItem('novedapp.ultimo_dest.' + SESSION.usuario) || '{}'); return m[titulo] || null; } catch (e) { return null; }
+        }
+        function guardarUltimoDest(titulo, actor, usuario) {
+            try { const k = 'novedapp.ultimo_dest.' + SESSION.usuario, m = JSON.parse(window.localStorage.getItem(k) || '{}'); m[titulo] = { actor: actor, usuario: usuario }; window.localStorage.setItem(k, JSON.stringify(m)); } catch (e) { /* sin almacenamiento */ }
+        }
+        function proponerPrincipal(actores) {
+            const hint = $('hint-principal'), selA = $('sel-actor-resp'), selU = $('sel-usuario-resp');
+            if (hint) hint.hidden = true;
+            if (!selA || !selU) return;
+            const ult = ultimoDest($('tipo_novedad').value);
+            let actor = '', usuario = '', motivo = '';
+            if (ult && actores.includes(ult.actor)) { actor = ult.actor; usuario = ult.usuario; motivo = 'Propuesto: lo que elegiste la última vez para este tipo de novedad.'; }
+            else if (actores.length === 1) { actor = actores[0]; motivo = 'Propuesto: es el único actor que responde este tipo de novedad.'; }
+            if (!actor || !Array.from(selA.options).some(o => o.value === actor)) return;
+            selA.value = actor; cargarUsuariosRespondentes();
+            if (usuario && Array.from(selU.options).some(o => o.value === usuario)) { selU.value = usuario; actualizarDestinatarios(); }
+            else if (ult && usuario) motivo = 'Propuesto el actor de la última vez; elige el usuario.';
+            if (hint) { hint.textContent = motivo; hint.hidden = false; }
         }
 
         // Paso 1: Tipo de operacion
@@ -781,6 +831,10 @@
                 const ft = faltantesTerrestre(dt);
                 if (ft.length) { e.preventDefault(); alert('Faltan datos terrestres obligatorios: ' + ft.join(', ') + '.'); abrirModalGrupo('terrestre'); }
             }
+            if (!e.defaultPrevented) {   // recuerda el respondente elegido para proponerlo la próxima vez con este tipo de novedad
+                const pr = _destinatarios.find(d => d.principal && !d.externo);
+                if (pr) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, pr.usuario);
+            }
         });
 
         // Init
@@ -873,6 +927,10 @@
         (cat.info_necesaria || []).forEach(inf => {
             const nom = T(inf.nombre);
             if (nom !== '' && empty_(datos[nom])) faltantes.push(nom);
+        });
+        (cat.campos || []).forEach(c => {   // campos del formulario: solo bloquean los marcados como obligatorios
+            const nom = T(c.nombre);
+            if (c.requerido && nom !== '' && empty_(datos[nom]) && !faltantes.includes(nom)) faltantes.push(nom);
         });
         if (faltantes.length) return { render: true, error_info: 'Falta informacion necesaria: ' + faltantes.join(', ') + '.' };
 

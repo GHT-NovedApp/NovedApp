@@ -569,3 +569,8 @@
 .nn-conductor[hidden] { display:none; }
 .nn-conductor label { display:block; font-weight:600; font-size:.85rem; margin-bottom:.4rem; }
 .nn-ayuda { display:block; margin-top:.4rem; font-size:.75rem; color:var(--text-muted, #64748b); }
+
+/* Indicación de qué adjuntar y propuesta de respondente */
+.nn-adjunto-guia { margin:.5rem 0 0; padding:.45rem .7rem; background:var(--surface-tint, #f2f7f4); border-radius:8px; font-size:.8rem; color:var(--text-main, #1e293b); }
+.nn-adjunto-guia[hidden], #hint-principal[hidden] { display:none; }
+#hint-principal { margin-top:.25rem; }

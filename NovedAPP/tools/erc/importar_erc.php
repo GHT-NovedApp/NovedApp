@@ -137,11 +137,54 @@ foreach ($usuarios_demo as $k => $u) {
 $orgs = $orgs_seed; $id = 0; foreach ($orgs as $o) $id = max($id, (int)$o['id']);
 $existe = []; foreach ($orgs as $o) $existe[$o['tipo_actor'] . '|' . norm($o['nombre'])] = true;
 foreach ($orgs_nuevas as $o) { if (isset($existe[$o['tipo_actor'] . '|' . norm($o['nombre'])])) continue; $orgs[] = ['id' => ++$id, 'tipo_actor' => $o['tipo_actor'], 'nombre' => $o['nombre'], 'ubicacion' => $o['provisional'] ? 'Por asignar (pendiente de la tabla de nodos de ERC)' : '', 'activo' => true]; }
+// Tipos de novedad: se completan con «datos necesarios» y «qué adjuntar» del CSV de Operativas (opcional: --oper="ruta.csv").
+// Los datos pasan a «campos del formulario» OPCIONALES (en Parametrización se marcan los que bloquean el envío). Los que ya tienen
+// campo en un modal de grupo habilitado (conductor, placa, EAI en Terrestre; MAWB, HAWB en Aéreo) no se repiten.
+$custom = $leer('novedades_custom'); $enriquecidos = 0;
+$oper_csv = ''; foreach ($argv as $a) if (strpos($a, '--oper=') === 0) $oper_csv = substr($a, 7);
+if ($oper_csv !== '' && is_file($oper_csv)) {
+    $acronimos = ['EAI', 'EC', 'MAWB', 'HAWB', 'OTT', 'OTT-A', 'OCA', 'OTA', 'UC', 'SST', 'AWB', 'CC', 'ARL', 'ADC', 'USDA', 'FO', 'ICA', 'CEDI', 'CECO'];
+    $legible = function (string $s) use ($acronimos): string {
+        $p = array_map(function ($t) use ($acronimos) {
+            $n = trim($t, '().,;');
+            if (!in_array(strtoupper($n), $acronimos, true)) return mb_strtolower($t);
+            return (substr($t, 0, 1) === '(' ? '(' : '') . strtoupper($n) . (preg_match('/[).,;]+$/', $t, $z) ? $z[0] : '');
+        }, explode(' ', $s));
+        $r = implode(' ', $p);
+        return (string)preg_replace_callback('/\p{L}/u', fn($m) => mb_strtoupper($m[0]), $r, 1);
+    };
+    $fh = fopen($oper_csv, 'r'); if (fread($fh, 3) !== "\xEF\xBB\xBF") rewind($fh);
+    $cab = fgetcsv($fh, 0, ',', '"', ''); $iD = array_search('Datos_Necesarios', $cab, true); $iA = array_search('Adjuntar', $cab, true);
+    $en_modal = ['terrestre' => ['ott', 'conductor', 'auxiliar', 'cedula', 'placa', 'eai', 'uc', 'ota'], 'aereo' => ['mawb', 'hawb', 'vuelo']];
+    $vistos = [];
+    while (($f = fgetcsv($fh, 0, ',', '"', '')) !== false) {
+        $titulo = trim((string)($f[0] ?? '')); if ($titulo === '' || !isset($custom[$titulo]) || isset($vistos[$titulo])) continue;
+        $vistos[$titulo] = true; $tipo = &$custom[$titulo];
+        $texto = html_entity_decode((string)($f[$iD] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $texto = (string)preg_replace('/<br\s*\/?>/i', "\n", $texto);
+        $existentes = array_map(fn($c) => norm((string)$c['nombre']), (array)($tipo['campos'] ?? []));
+        foreach (preg_split('/[\n:]+/', $texto) as $parte) {
+            $parte = trim((string)preg_replace('/\s+/', ' ', $parte)); $parte = trim((string)preg_replace('/\s*COPIAR A.*$/i', '', $parte));   // «copiar a SST…» es una instrucción, no un campo
+            if ($parte === '') continue;
+            $clave = strtolower(norm($parte));
+            if (!empty($tipo['involucra_terrestre']) && in_array($clave, $en_modal['terrestre'], true)) continue;
+            if (!empty($tipo['involucra_vuelo']) && in_array($clave, $en_modal['aereo'], true)) continue;
+            if (in_array(norm($parte), $existentes, true)) continue;
+            $tipo['campos'][] = ['nombre' => $legible($parte), 'tipo' => 'text', 'requerido' => false]; $existentes[] = norm($parte);
+        }
+        $adj = trim((string)preg_replace('/\s*\/\s*/', ' / ', (string)preg_replace('/\s+/', ' ', (string)($f[$iA] ?? ''))));
+        if ($adj !== '' && empty($tipo['adjuntar_texto'])) $tipo['adjuntar_texto'] = rtrim($legible($adj), '.');
+        $tipo['datos_minimos'] = implode(', ', array_column((array)($tipo['campos'] ?? []), 'nombre'));
+        $enriquecidos++; unset($tipo);
+    }
+    fclose($fh);
+}
+echo "Tipos de novedad completados desde el CSV: $enriquecidos\n";
 $salida = [
     'version' => date('Y-m-d\TH:i:s'),
     'storage_usuarios' => $usuarios, 'storage_organizaciones' => $orgs,
     'storage_tipologias' => $leer('tipologias'), 'storage_tipos_operacion' => $leer('tipos_operacion'),
-    'storage_novedades_custom' => $leer('novedades_custom'), 'storage_novedades' => $leer('novedades'), 'storage_notificaciones' => $leer('notificaciones'),
+    'storage_novedades_custom' => $custom, 'storage_novedades' => $leer('novedades'), 'storage_notificaciones' => $leer('notificaciones'),
 ];
 $js = "/* GENERADO por tools/erc/importar_erc.php — NO SUBIR A GIT (contiene datos de personas y hashes de contraseñas).\n" .
       " * Se carga solo desde localhost / file://. Fuerza el modo local (sin Supabase) para probar sin tocar el servidor. */\n" .
