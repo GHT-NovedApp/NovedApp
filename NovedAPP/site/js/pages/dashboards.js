@@ -43,6 +43,11 @@ function ind_minutos_a_respuesta(n, autor) {
     const a = ind_ms(n.fecha_creacion), b = r ? ind_ms(r.fecha) : null;
     return a !== null && b !== null && b >= a ? (b - a) / 60000 : null;
 }
+/** ¿La novedad es mía? Quien ve todo (admin, torre): la que reportó él. El resto: la que reportó su organización en sus sedes. */
+function ind_es_mia(n) {
+    if ((n.usuario_reportante || '') === SESSION.usuario) return true;
+    return !permisos_tiene(SESSION.perfil, 'ver_todas') && novedad_de_su_organizacion(n, SESSION.usuario);
+}
 /** Mi papel como destinatario: 'principal' = me la dirigieron a mí; 'copia' = solo la sigo (novedades antiguas sin destinatarios: por usuario o por actor). */
 function ind_rol_dest(n) {
     const yo = SESSION.usuario, r = novedad_rol_destinatario(n, yo);
@@ -58,7 +63,7 @@ const IND_ROLES = { reporto: 'Lo que reporto', dirigidas: 'Me reportan', copia: 
 /** Filtro de la lista según el indicador elegido (parámetros `rol` y `dias` de la dirección). */
 function dash_pasa_rol(n, rol, dias) {
     if (!rol || !IND_ROLES[rol]) return true;
-    const mia = n.usuario_reportante === SESSION.usuario;
+    const mia = ind_es_mia(n);
     if (rol === 'reporto') return mia;
     if (rol === 'dirigidas') return !mia && ind_rol_dest(n) === 'principal';
     if (rol === 'copia') return !mia && ind_rol_dest(n) === 'copia';
@@ -71,7 +76,7 @@ function dash_rol_hidden() {
 }
 function dash_indicadores(lista) {
     const yo = SESSION.usuario, dias = ind_dias(), ahora = Date.now();
-    const esMia = n => n.usuario_reportante === yo;
+    const esMia = ind_es_mia;
     const rol = ind_rol_dest;
     const resumen = l => ({ total: l.length, activas: l.filter(n => ['abierta', 'en_gestion'].includes(n.estado)).length, resueltas: l.filter(n => n.estado === 'resuelta').length });
     const reporto = lista.filter(esMia), dirigidas = lista.filter(n => !esMia(n) && rol(n) === 'principal'), copia = lista.filter(n => !esMia(n) && rol(n) === 'copia');

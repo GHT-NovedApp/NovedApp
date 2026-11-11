@@ -699,15 +699,30 @@ function sedes_permitidas(u) {
     const mias = Array.isArray(u.sedes) ? u.sedes : [];
     return mias.length ? todas.filter(x => mias.includes(x.codigo)) : todas;
 }
-/** Restricción de vista de un usuario: null si ve toda su organización; si no {org, codigos}. */
-function sedes_restriccion(usuario) {
+/**
+ * Alcance de un usuario: su organización y las sedes que puede ver ({org, tipo, codigos}; codigos vacío = todas las sedes).
+ * null si el usuario no existe o no tiene organización. Se guarda en caché por usuario.
+ */
+function sedes_alcance(usuario) {
     if (!usuario) return null;
     if (_SEDES_RESTR[usuario] !== undefined) return _SEDES_RESTR[usuario];
     const u = usuarios_obtener(usuario);
     let r = null;
-    if (u && Array.isArray(u.sedes) && u.sedes.length) r = { org: u.organizacion, codigos: u.sedes };
+    if (u && u.organizacion) r = { org: u.organizacion, tipo: u.tipo_actor || '', codigos: Array.isArray(u.sedes) ? u.sedes : [] };
     _SEDES_RESTR[usuario] = r;
     return r;
+}
+/** Restricción de vista de un usuario: null si ve todas las sedes de su organización; si no {org, codigos}. */
+function sedes_restriccion(usuario) {
+    const a = sedes_alcance(usuario);
+    return a && a.codigos.length ? a : null;
+}
+/** ¿La novedad es de la organización del usuario y de una de sus sedes? (novedades antiguas sin sede: de toda la organización) */
+function novedad_de_su_organizacion(n, usuario) {
+    const a = sedes_alcance(usuario);
+    if (!a || n.organizacion !== a.org) return false;
+    if (n.tipo_actor_reportante && a.tipo && n.tipo_actor_reportante !== a.tipo) return false;
+    return !(a.codigos.length && n.sede && !a.codigos.includes(n.sede));
 }
 function sedes_nombre_norm(n) {
     let t = String(n || '').toUpperCase();
@@ -948,8 +963,17 @@ function novedad_visible_para(n, perfil, usuario, actor) {
     if (rs && n.organizacion === rs.org && n.sede && !rs.codigos.includes(n.sede)) return false;
     if (permisos_tiene(perfil, 'ver_todas')) return true;
     if ((n.usuario_reportante || '') === usuario) return true;
+    if (novedad_de_su_organizacion(n, usuario)) return true;   // lo de su organización, en las sedes que tiene habilitadas
     if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;
-    return perfil === 'gestor' && (n.respondentes || []).includes(actor);
+    if (perfil === 'gestor' && (n.respondentes || []).includes(actor)) {
+        // Dirigida a mi tipo de actor: si la novedad trae destinatarios concretos, solo la ve quien es de una organización destinataria;
+        // las novedades antiguas (sin destinatarios) siguen viéndose por tipo de actor.
+        const dest = (n.destinatarios || []).filter(d => d && !d.externo);
+        if (!dest.length) return true;
+        const al = sedes_alcance(usuario);
+        return !!al && dest.some(d => d.organizacion === al.org);
+    }
+    return false;
 }
 function novedad_visible_para_sesion(n) { return novedad_visible_para(n, SESSION.perfil || '', SESSION.usuario || '', SESSION.tipo_actor || ''); }
 function novedades_visibles_para_sesion() { return storage_todas_las_novedades().filter(novedad_visible_para_sesion); }
