@@ -90,7 +90,11 @@ function dash_indicadores(lista) {
         ? '<div class="ind-filtro" role="status">Mostrando en la lista: <strong>' + IND_ROLES[gq.rol] + (gq.rol === 'sinresp' ? ' (más de ' + (parseInt(gq.dias, 10) || dias) + ' días)' : '') + '</strong> · <a href="' + h(R(REQUEST.route, { estado: 'activas' })) + '">Quitar filtro</a></div>' : '';
     const edad = n => Math.floor((ahora - ind_ms(n.fecha_creacion)) / 86400000);
     const opciones = [1, 2, 3, 5, 7].map(d => '<option value="' + d + '"' + (d === dias ? ' selected' : '') + '>' + d + (d === 1 ? ' día' : ' días') + '</option>').join('');
-    return '<details class="ind-panel" open><summary class="ind-resumen">Mis indicadores</summary><div class="ind-grid">' +
+    // Plegado por defecto (deja la lista a la vista); se abre si hay un indicador aplicado o si lo dejaste abierto
+    let abierto = false; try { abierto = window.localStorage.getItem('novedapp.ind_abierto') === '1'; } catch (e) { /* plegado */ }
+    const mini = 'Reporto <b>' + reporto.length + '</b> · Me reportan <b>' + dirigidas.length + '</b> · Sin respuesta <b' + (sinResp.length ? ' class="ind-mini--alerta"' : '') + '>' + sinResp.length + '</b>';
+    return '<details class="ind-panel"' + ((abierto || gq.rol) ? ' open' : '') + ' ontoggle="try{localStorage.setItem(\'novedapp.ind_abierto\',this.open?\'1\':\'0\')}catch(e){}">' +
+        '<summary class="ind-resumen">Mis indicadores<span class="ind-mini">' + mini + '</span></summary><div class="ind-grid">' +
         col('Lo que reporto', reporto, 'Me responden en <strong>' + ind_duracion(meResponden) + '</strong>', 'reporto') +
         col('Me reportan', dirigidas, 'Respondo en <strong>' + ind_duracion(respondo) + '</strong>', 'dirigidas') +
         col('En copia', copia, 'Solo las sigo', 'copia') +

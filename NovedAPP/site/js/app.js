@@ -294,6 +294,14 @@ function pintar(method, post, extra) {
         NA_ULTIMA_CLAVE = clave_sin_ver(route, REQUEST.get);
         if (page.mount) page.mount(app, ctx);
         window.scrollTo(0, 0);
+        // En los tableros, al elegir un estado o un indicador se baja a la barra de filtros y la lista (si no, quedan fuera de la pantalla)
+        if (/^dashboard_/.test(route) && (REQUEST.get.estado !== undefined || REQUEST.get.estados !== undefined || REQUEST.get.rol)) {
+            const f = app.querySelector('form[data-route]');
+            if (f) {
+                const cab = document.querySelector('.site-header'), margen = (cab ? cab.getBoundingClientRect().height : 0) + 8;
+                window.scrollTo(0, Math.max(0, f.getBoundingClientRect().top + window.scrollY - margen));
+            }
+        }
     } catch (e) {
         if (e instanceof NARedirect) {
             // Sin sesión: se recuerda a dónde iba (p. ej. el enlace de un correo) para llevarlo ahí tras entrar

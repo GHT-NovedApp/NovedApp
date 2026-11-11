@@ -27,3 +27,9 @@ a.ind-num--link { display:block; text-decoration:none; }
 a.ind-num--link:hover { text-decoration:underline; }
 .ind-filtro { margin:.1rem 0 .8rem; padding:.45rem .8rem; background:var(--surface-tint, #eef5ec); border-radius:8px; font-size:.85rem; }
 .ind-filtro a { margin-left:.2rem; }
+
+/* Resumen con las cifras clave cuando el panel está plegado */
+.ind-mini { margin-left:.8rem; font-size:.78rem; font-weight:600; letter-spacing:0; text-transform:none; color:var(--text-main, #1e293b); }
+.ind-mini b { font-variant-numeric:tabular-nums; }
+.ind-mini .ind-mini--alerta, b.ind-mini--alerta { color:#b45309; }
+.ind-panel[open] .ind-mini { display:none; }
