@@ -96,7 +96,7 @@
             const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
             // Cuentas de ERC: datos de contacto bajo el usuario (los conductores se muestran en su propia sección)
             const info_erc = u => {
-                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || ''].filter(Boolean);
+                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || '', Array.isArray(u.sedes) && u.sedes.length ? 'Sedes ' + u.sedes.join(', ') : ''].filter(Boolean);
                 return partes.length ? '<span class="pz-erc">' + h(partes.join(' · ')) + '</span>' : '';
             };
             const n_conductores = Object.values(usuarios).filter(u => u.tipo_actor === 'CONDUCTOR').length;
@@ -182,6 +182,9 @@
                 '<div class="pz-field"><label for="u-org">Organización / Finca <span class="req">*</span></label>' +
                 '<select id="u-org" name="organizacion" required disabled><option value="">Primero elige el tipo de actor</option></select>' +
                 '<small class="pz-help"><a href="' + R('admin_organizaciones') + '">¿No aparece? Créala en Fincas y Organizaciones</a></small></div>' +
+                '<div class="pz-field pz-field--full" id="u-sedes-wrap" hidden><label>Sedes con acceso</label><input type="hidden" name="sedes_form" value="1">' +
+                '<div id="u-sedes" class="pz-sedes-checks"></div>' +
+                '<small class="pz-help">Marca las sedes que puede ver y en las que puede reportar. Con todas marcadas (o ninguna) ve todas las de su organización, incluidas las que se agreguen después.</small></div>' +
                 '</div></fieldset>' +
                 '<fieldset class="pz-group" id="u-permisos-group"><legend>Permisos del sistema</legend>' +
                 '<p class="pz-group__hint" id="u-permisos-hint">Qué puede hacer la persona dentro de la aplicación.</p>' +
@@ -209,7 +212,7 @@
                 const u = usuarios[k];
                 USUARIOS[k] = {
                     nombre: u.nombre, correo: u.correo || '', cedula: u.cedula || '', cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil,
-                    param: !empty_(u.puede_parametrizar), usuario_fijo: bloqueados.includes(k), privilegiado: ['administrador', 'torre_control'].includes(u.perfil),
+                    sedes: Array.isArray(u.sedes) ? u.sedes : [], param: !empty_(u.puede_parametrizar), usuario_fijo: bloqueados.includes(k), privilegiado: ['administrador', 'torre_control'].includes(u.perfil),
                 };
             });
             const ORGS = organizaciones_por_tipo_activas();
@@ -237,7 +240,23 @@
                     sel.appendChild(op);
                 });
             }
-            $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); });
+            // Sedes de la organización elegida: casillas (todas marcadas = todas las sedes)
+            function pintarSedes(actor, org, marcadas) {
+                const wrap = $('u-sedes-wrap'), caja = $('u-sedes');
+                const o = ((ORGS[actor] || []).find(x => x.nombre === org)) || null;
+                const lista = (o && o.sedes) || [];
+                caja.innerHTML = '';
+                wrap.hidden = lista.length === 0;
+                const todas = !marcadas || marcadas.length === 0;
+                lista.forEach(s => {
+                    const l = document.createElement('label'); l.className = 'pz-check pz-sede-check';
+                    const i = document.createElement('input'); i.type = 'checkbox'; i.name = 'sedes[]'; i.value = s.codigo; i.checked = todas || marcadas.includes(s.codigo);
+                    l.appendChild(i); l.appendChild(document.createTextNode(' ' + s.codigo + ' · ' + s.nombre));
+                    caja.appendChild(l);
+                });
+            }
+            $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); pintarSedes(this.value, '', []); });
+            $('u-org').addEventListener('change', function () { pintarSedes($('u-actor').value, this.value, []); });
 
             function actualizarParam() {
                 const tc = document.querySelector('input[name="perfil"][value="torre_control"]');
@@ -260,7 +279,10 @@
                 $('u-cargo').value = b.rol_organizacional !== undefined ? b.rol_organizacional : (u ? u.cargo : '');
                 const actor = b.tipo_actor !== undefined ? b.tipo_actor : (u ? u.tipo_actor : '');
                 $('u-actor').value = actor;
-                cargarOrgs(actor, b.organizacion !== undefined ? b.organizacion : (u ? u.organizacion : ''));
+                const orgSel = b.organizacion !== undefined ? b.organizacion : (u ? u.organizacion : '');
+                cargarOrgs(actor, orgSel);
+                const lSed = b.sedes !== undefined ? (Array.isArray(b.sedes) ? b.sedes : (b.sedes && typeof b.sedes === 'object' ? Object.values(b.sedes) : [b.sedes])) : (u ? u.sedes : []);
+                pintarSedes(actor, orgSel, lSed);
                 const perfil = b.perfil !== undefined ? b.perfil : (u ? u.perfil : '');
                 document.querySelectorAll('input[name="perfil"]').forEach(r => { r.checked = (r.value === perfil); r.disabled = !SOY_ADMIN; });
                 $('u-permisos-hint').textContent = SOY_ADMIN ? 'Qué puede hacer la persona dentro de la aplicación.' : 'Solo un administrador puede cambiar los permisos del sistema.';
@@ -505,8 +527,10 @@
                     const n_usr = usuarios_por_org[o.tipo_actor + '|' + o.nombre] || 0;
                     filas += '<tr class="' + (o.activo ? '' : 'pz-row--inactivo') + '">' +
                         '<td><span class="pz-badge pz-actor-chip">' + h(o.tipo_actor) + '</span></td>' +
-                        '<td><span class="pz-name">' + h(o.nombre) + '</span></td>' +
-                        '<td class="pz-muted">' + h(o.ubicacion || '—') + '</td><td class="pz-muted">' + n_usr + '</td>' +
+                        '<td><span class="pz-name">' + h(o.nombre) + '</span>' + (o.sigla ? ' <span class="pz-sigla">' + h(o.sigla) + '</span>' : '') + '</td>' +
+                        '<td class="pz-muted">' + h(o.ubicacion || '—') + '</td>' +
+                        '<td>' + ((o.sedes || []).length ? '<span class="pz-sedes-n" title="' + h((o.sedes || []).map(x => x.codigo + ' · ' + x.nombre).join('\n')) + '">' + (o.sedes || []).filter(x => x.activa !== false).length + ' sede(s)</span>' : '<span class="pz-muted">—</span>') + '</td>' +
+                        '<td class="pz-muted">' + n_usr + '</td>' +
                         '<td><span class="pz-badge pz-estado ' + (o.activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (o.activo ? 'Activa' : 'Inactiva') + '</span></td>' +
                         '<td><div class="pz-actions"><button type="button" class="pz-btn" data-editar="' + parseInt(o.id, 10) + '" aria-label="Editar ' + h(o.nombre) + '">Editar</button>' +
                         '<form method="post"' + (o.activo ? ' data-confirm-title="Inactivar organización" data-confirm="«' + h(o.nombre) + '» dejará de ofrecerse al crear usuarios.' +
@@ -516,7 +540,7 @@
                         '<button type="submit" class="pz-btn ' + (o.activo ? 'pz-btn--warn' : '') + '">' + (o.activo ? 'Inactivar' : 'Activar') + '</button></form></div></td></tr>';
                 });
                 tabla = '<table class="pz-table"><caption class="visually-hidden">Fincas y organizaciones</caption><thead><tr><th scope="col">Tipo de actor</th><th scope="col">Nombre</th>' +
-                    '<th scope="col">Ubicación</th><th scope="col">Usuarios</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table>';
+                    '<th scope="col">Ubicación</th><th scope="col">Sedes</th><th scope="col">Usuarios</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table>';
                 if (paginas > 1) {
                     tabla += '<nav class="pager" aria-label="Paginación"><span>Página ' + pagina + ' de ' + paginas + '</span><span class="pager__links">' +
                         '<a class="pager__link" href="' + href_p(pagina - 1) + '"' + (pagina <= 1 ? ' aria-disabled="true" tabindex="-1"' : '') + '>Anterior</a>' +
@@ -539,7 +563,7 @@
                 '<p class="pz-count">' + total + ' de ' + todas.length + ' organizaciones</p>' +
                 '<div class="table-wrap">' + tabla + '</div></div>' +
 
-                '<dialog class="pz-dialog pz-dialog--sm" id="dlg-org" aria-labelledby="dlg-org-titulo"><form method="post" autocomplete="off">' +
+                '<dialog class="pz-dialog" id="dlg-org" aria-labelledby="dlg-org-titulo"><form method="post" autocomplete="off">' +
                 '<input type="hidden" name="accion" value="guardar"><input type="hidden" name="volver" value="' + h(volver_actual) + '"><input type="hidden" name="id" id="o-id" value="">' +
                 '<header class="pz-dialog__head"><h2 id="dlg-org-titulo">Nueva organización</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
                 '<div class="pz-dialog__body">' +
@@ -547,6 +571,11 @@
                 '<input type="text" id="o-tipo" name="tipo_actor" list="lista-tipos" maxlength="30" required placeholder="EAI, CEDI, AdC…"><datalist id="lista-tipos">' + datalist + '</datalist></div>' +
                 '<div class="pz-field"><label for="o-nombre">Nombre de la finca u organización <span class="req">*</span></label><input type="text" id="o-nombre" name="nombre" maxlength="100" required></div>' +
                 '<div class="pz-field"><label for="o-ubi">Ubicación <span class="pz-opt">(opcional)</span></label><input type="text" id="o-ubi" name="ubicacion" maxlength="60" placeholder="Bogotá, Medellín, Quito…"></div>' +
+                '<div class="pz-field"><label for="o-sigla">Sigla de la empresa <span class="pz-opt">(opcional)</span></label><input type="text" id="o-sigla" name="sigla" maxlength="10" placeholder="MG, PL, FF…" style="text-transform:uppercase">' +
+                '<small class="pz-help">Es el prefijo con el que se identifican sus usuarios al iniciar sesión.</small></div>' +
+                '<fieldset class="pz-group pz-sedes-box"><legend>Sedes</legend><input type="hidden" name="sedes_form" value="1">' +
+                '<p class="pz-group__hint">Una organización puede tener varias sedes. A cada usuario se le asignan una o varias (o todas) y con ellas elige de cuál sede es una novedad.</p>' +
+                '<div id="o-sedes" class="pz-sedes-lista"></div><button type="button" class="btn btn--outline btn--sm" id="o-sede-add">+ Agregar sede</button></fieldset>' +
                 '<p class="pz-group__hint" id="o-aviso" hidden>Si cambias el nombre, se actualiza también en los usuarios que pertenecen a esta organización.</p></div>' +
                 '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
                 '<button type="submit" class="btn btn--primary btn--sm" id="o-guardar">Guardar</button></footer></form></dialog>';
@@ -568,9 +597,30 @@
                 $('o-tipo').value = b.tipo_actor !== undefined ? b.tipo_actor : (o ? o.tipo_actor : '');
                 $('o-nombre').value = b.nombre !== undefined ? b.nombre : (o ? o.nombre : '');
                 $('o-ubi').value = b.ubicacion !== undefined ? b.ubicacion : (o ? (o.ubicacion || '') : '');
+                $('o-sigla').value = b.sigla !== undefined ? b.sigla : (o ? (o.sigla || '') : '');
+                let filasS = (o && o.sedes) ? o.sedes.map(x => ({ codigo: x.codigo, nombre: x.nombre, estado: x.activa === false ? '0' : '1' })) : [];
+                if (b.sede_codigo !== undefined) {
+                    const l = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : (v === undefined ? [] : [v]));
+                    const c = l(b.sede_codigo), nn = l(b.sede_nombre), e = l(b.sede_estado);
+                    filasS = c.map((cod, i) => ({ codigo: cod, nombre: nn[i] || '', estado: e[i] === '0' ? '0' : '1' }));
+                }
+                $('o-sedes').innerHTML = ''; filasS.forEach(fila_sede);
                 $('o-aviso').hidden = !o;
                 dlg.showModal(); $('o-nombre').focus();
             }
+            function fila_sede(x) {
+                const d = document.createElement('div'); d.className = 'pz-sede-fila';
+                d.innerHTML = '<input type="text" name="sede_codigo[]" maxlength="10" placeholder="Código" aria-label="Código de la sede" style="text-transform:uppercase">' +
+                    '<input type="text" name="sede_nombre[]" maxlength="100" placeholder="Nombre de la sede" aria-label="Nombre de la sede">' +
+                    '<select name="sede_estado[]" aria-label="Estado de la sede"><option value="1">Activa</option><option value="0">Inactiva</option></select>' +
+                    '<button type="button" class="pz-btn pz-btn--warn" aria-label="Quitar sede">Quitar</button>';
+                const [c, n, e, q] = d.children;
+                c.value = (x && x.codigo) || ''; n.value = (x && x.nombre) || ''; e.value = (x && x.estado) || '1';
+                q.addEventListener('click', () => d.remove());
+                $('o-sedes').appendChild(d);
+                return d;
+            }
+            $('o-sede-add').addEventListener('click', () => { const d = fila_sede({}); d.children[0].focus(); });
             $('pz-btn-nuevo').addEventListener('click', () => abrir(null));
             document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrir(b.dataset.editar)));
             if (BORRADOR) abrir(BORRADOR.id || null, BORRADOR);

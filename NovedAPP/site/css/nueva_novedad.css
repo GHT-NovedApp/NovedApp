@@ -574,3 +574,6 @@
 .nn-adjunto-guia { margin:.5rem 0 0; padding:.45rem .7rem; background:var(--surface-tint, #f2f7f4); border-radius:8px; font-size:.8rem; color:var(--text-main, #1e293b); }
 .nn-adjunto-guia[hidden], #hint-principal[hidden] { display:none; }
 #hint-principal { margin-top:.25rem; }
+
+.nn-sede { display:inline-flex; align-items:center; gap:.4rem; margin-left:.9rem; }
+.nn-sede select { padding:.25rem .5rem; border:1px solid #cbd5e1; border-radius:6px; font-size:.85rem; }

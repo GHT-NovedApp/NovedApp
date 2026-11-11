@@ -149,3 +149,14 @@
 .pz-grupo:focus-visible { outline:2px solid var(--secondary-dark); outline-offset:-2px; }
 .pz-grupo__n { font-size:.72rem; font-weight:700; padding:.05rem .5rem; border-radius:999px; background:var(--surface-tint); color:var(--primary-color); font-variant-numeric:tabular-nums; }
 .pz-erc { display:block; font-size:.72rem; color:var(--text-muted); margin-top:.15rem; }
+
+/* Sedes de una organización */
+.pz-sigla { display:inline-block; margin-left:.35rem; padding:.05rem .4rem; border-radius:6px; background:#eef6ee; color:#1f5f2e; font-size:.7rem; font-weight:700; letter-spacing:.04em; }
+.pz-sedes-n { font-size:.8rem; color:var(--text-main); border-bottom:1px dotted #94a3b8; cursor:help; }
+.pz-sedes-box { margin-top:.4rem; }
+.pz-sedes-lista { display:flex; flex-direction:column; gap:.4rem; margin:.5rem 0; max-height:240px; overflow:auto; }
+.pz-sede-fila { display:grid; grid-template-columns:88px 1fr 104px auto; gap:.4rem; align-items:center; }
+.pz-sede-fila input, .pz-sede-fila select { min-width:0; }
+.pz-sedes-checks { display:grid; grid-template-columns:1fr 1fr; gap:.15rem .75rem; margin-top:.2rem; max-height:180px; overflow:auto; }
+.pz-sede-check { margin-top:.2rem; }
+@media (max-width:560px) { .pz-sede-fila { grid-template-columns:70px 1fr; } .pz-sedes-checks { grid-template-columns:1fr; } }

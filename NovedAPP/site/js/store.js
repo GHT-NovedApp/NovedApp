@@ -114,7 +114,7 @@ const PERMISOS_SISTEMA = {
     reportante: { label: 'Reportante', desc: 'Crea y hace seguimiento a sus propias novedades.' },
 };
 
-function usuarios_escribir(todos) { return db_escribir('usuarios', todos); }
+function usuarios_escribir(todos) { _SEDES_RESTR = {}; return db_escribir('usuarios', todos); }
 
 function usuarios_normalizar(u) {
     return Object.assign({ rol_organizacional: '', puede_parametrizar: false, activo: true, tipo_actor: '', organizacion: '', fecha_creacion: '', correo: '' }, u);
@@ -139,9 +139,13 @@ function sigla_de_usuario(texto) {
 function login_filtro_sigla(texto) {
     const sigla = sigla_de_usuario(texto);
     if (!sigla) return { sigla: '', conocida: false, vacio: true };
+    const hit = sedes_buscar_sigla(sigla);
+    if (hit) {
+        return { sigla, conocida: true, organizacion: hit.org.nombre, tipos: [hit.org.tipo_actor], n: 0, provisional: false, sede: hit.sede ? hit.sede.nombre : '', sedes: (hit.org.sedes || []).length };
+    }
     const todos = usuarios_todos();
     const de_erc = Object.values(todos).filter(u => u && u.sigla);
-    if (!de_erc.length) return null;
+    if (!de_erc.length && !organizaciones_todas().some(o => o.sigla)) return null;
     const mias = de_erc.filter(u => String(u.sigla).toUpperCase() === sigla);
     if (!mias.length) return { sigla, conocida: false };
     const orgs = Array.from(new Set(mias.map(u => u.organizacion).filter(Boolean)));
@@ -207,6 +211,15 @@ function usuarios_guardar(inp, original, quien_edita) {
     if (!PERMISOS_SISTEMA[perfil]) return [false, 'Selecciona los permisos del sistema.'];
     if (correo !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return [false, 'El correo no tiene un formato válido.'];
     if (correo.length > 200) return [false, 'El correo no puede superar los 200 caracteres.'];
+    // Sedes con acceso (de la organización elegida). Todas o ninguna marcada = todas, también las que se agreguen después.
+    let sedes = null;
+    if (inp.sedes_form !== undefined) {
+        const lista = Array.isArray(inp.sedes) ? inp.sedes : (inp.sedes && typeof inp.sedes === 'object' ? Object.values(inp.sedes) : (inp.sedes ? [inp.sedes] : []));
+        const validas = sedes_de_organizacion(actor, org).map(x => x.codigo);
+        const elegidas = array_unique(lista.map(x => String(x).trim().toUpperCase()).filter(Boolean));
+        if (elegidas.some(c => !validas.includes(c))) return [false, 'Una de las sedes elegidas no pertenece a la organización.'];
+        sedes = (elegidas.length === 0 || elegidas.length >= validas.length) ? [] : elegidas;
+    }
     const cedula = trim(String(inp.cedula ?? '')).replace(/[\s.]/g, '');
     if (cedula !== '' && !/^[0-9A-Za-z-]{5,20}$/.test(cedula)) return [false, 'La cédula debe tener entre 5 y 20 caracteres (solo números, sin puntos ni espacios).'];
 
@@ -235,7 +248,7 @@ function usuarios_guardar(inp, original, quien_edita) {
         todos[usuario] = {
             password_hash: password_hash(String(inp.password)),
             _clave: String(inp.password),   // transitoria: en modo Supabase viaja a la Edge Function y no se guarda
-            correo, cedula,
+            correo, cedula, sedes: sedes || [],
             nombre, rol_organizacional: cargo, perfil, tipo_actor: actor, organizacion: org, activo: true,
             puede_parametrizar: parametriza, fecha_creacion: _fechaHoraSeg(),
         };
@@ -244,6 +257,8 @@ function usuarios_guardar(inp, original, quien_edita) {
     const nuevo = Object.assign({}, previo);
     nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org; nuevo.correo = correo;
     if ('cedula' in inp) nuevo.cedula = cedula;
+    if (sedes !== null) nuevo.sedes = sedes;
+    else if (previo.organizacion !== org || previo.tipo_actor !== actor) nuevo.sedes = [];   // cambió de organización: las sedes anteriores ya no aplican
     if (es_admin) { nuevo.perfil = perfil; nuevo.puede_parametrizar = parametriza; }
     if (usuario !== original) { delete todos[original]; nuevo._original = original; }   // _original: la Edge Function renombra la cuenta de Auth
     todos[usuario] = nuevo;
@@ -587,7 +602,7 @@ function tipos_operacion_etiqueta(claves, sigla) {
 }
 
 // ══ organizaciones_store.php ═══════════════════════════════════════════════════════════════════════════════════════════
-function organizaciones_escribir(lista) { return db_escribir('organizaciones', lista); }
+function organizaciones_escribir(lista) { _SEDES_RESTR = {}; return db_escribir('organizaciones', lista); }
 function organizaciones_todas() { const l = db_leer('organizaciones'); return Array.isArray(l) ? l : []; }
 function organizaciones_obtener(id) { return organizaciones_todas().find(o => parseInt(o.id, 10) === id) || null; }
 /** Tipos de actor conocidos (los de las organizaciones + los de los usuarios), ordenados. */
@@ -599,7 +614,7 @@ function organizaciones_tipos_actor() {
 /** Mapa tipo_actor => [organizaciones activas], para el selector dependiente. */
 function organizaciones_por_tipo_activas() {
     const mapa = {};
-    organizaciones_todas().forEach(o => { if (o.activo) (mapa[o.tipo_actor] = mapa[o.tipo_actor] || []).push({ nombre: o.nombre, ubicacion: o.ubicacion }); });
+    organizaciones_todas().forEach(o => { if (o.activo) (mapa[o.tipo_actor] = mapa[o.tipo_actor] || []).push({ nombre: o.nombre, ubicacion: o.ubicacion, sedes: (o.sedes || []).filter(x => x.activa !== false) }); });
     return mapa;
 }
 function organizaciones_guardar(inp, id) {
@@ -607,6 +622,8 @@ function organizaciones_guardar(inp, id) {
     const tipo = trim(inp.tipo_actor);
     const nombre = trim(String(inp.nombre ?? '').replace(/\s+/g, ' '));
     const ubi = trim(String(inp.ubicacion ?? '').replace(/\s+/g, ' '));
+    const sigla = trim(String(inp.sigla ?? '')).toUpperCase();
+    if (sigla !== '' && !/^[A-Z0-9-]{1,10}$/.test(sigla)) return [false, 'La sigla debe tener hasta 10 caracteres: letras, números o guion.'];
     if (tipo === '' || !/^[A-Za-z0-9_]{1,30}$/.test(tipo)) return [false, 'Indica un tipo de actor válido (letras, números o guion bajo).'];
     if (mb_strlen(nombre) < 2 || mb_strlen(nombre) > 100) return [false, 'El nombre debe tener entre 2 y 100 caracteres.'];
     if (mb_strlen(ubi) > 60) return [false, 'La ubicación no puede superar los 60 caracteres.'];
@@ -617,14 +634,37 @@ function organizaciones_guardar(inp, id) {
             return [false, `Ya existe «${nombre}» con ese tipo de actor y ubicación.`];
         }
     }
+    if (sigla !== '' && lista.some(o => (id === null || parseInt(o.id, 10) !== id) && String(o.sigla || '').toUpperCase() === sigla)) return [false, `La sigla ${sigla} ya la usa otra organización.`];
+    // Sedes: llegan como filas (código, nombre, estado). Solo se revisan si el formulario las trae.
+    let sedes = null;
+    if (inp.sedes_form !== undefined) {
+        const lst = x => Array.isArray(x) ? x : (x && typeof x === 'object' ? Object.values(x) : (x === undefined || x === null ? [] : [x]));
+        const cods = lst(inp.sede_codigo), noms = lst(inp.sede_nombre), ests = lst(inp.sede_estado);
+        sedes = [];
+        for (let i = 0; i < cods.length; i++) {
+            const cod = trim(String(cods[i] ?? '')).toUpperCase(), nom = trim(String(noms[i] ?? '').replace(/\s+/g, ' '));
+            if (cod === '' && nom === '') continue;
+            if (!/^[A-Z0-9-]{1,10}$/.test(cod)) return [false, `El código de sede «${cod}» no es válido (hasta 10 caracteres: letras, números o guion).`];
+            if (mb_strlen(nom) < 2 || mb_strlen(nom) > 100) return [false, `La sede ${cod} necesita un nombre de 2 a 100 caracteres.`];
+            if (sedes.some(x => x.codigo === cod)) return [false, `El código de sede ${cod} está repetido.`];
+            sedes.push({ codigo: cod, nombre: nom, activa: String(ests[i] ?? '1') !== '0' });
+        }
+        if (id !== null) {   // una sede con novedades no se borra: se inactiva
+            const previa = lista.find(o => parseInt(o.id, 10) === id) || {};
+            const usadas = new Set(Object.values(storage_leer_novedades()).filter(n => n.organizacion === previa.nombre && n.sede).map(n => n.sede));
+            const quitada = (previa.sedes || []).find(x => !sedes.some(y => y.codigo === x.codigo) && usadas.has(x.codigo));
+            if (quitada) return [false, `La sede ${quitada.codigo} ya tiene novedades: no se puede quitar, inactívala.`];
+        }
+    }
     if (id === null) {
-        lista.push({ id: _maxId(lista) + 1, tipo_actor: tipo, nombre, ubicacion: ubi, activo: true });
+        lista.push({ id: _maxId(lista) + 1, tipo_actor: tipo, nombre, ubicacion: ubi, activo: true, sigla, sedes: sedes || [] });
         return organizaciones_escribir(lista) ? [true, `Organización «${nombre}» creada correctamente.`] : [false, 'No se pudo guardar el cambio.'];
     }
     for (const o of lista) {
         if (parseInt(o.id, 10) !== id) continue;
         const antes = { tipo: o.tipo_actor, nombre: o.nombre };
-        o.tipo_actor = tipo; o.nombre = nombre; o.ubicacion = ubi;
+        o.tipo_actor = tipo; o.nombre = nombre; o.ubicacion = ubi; o.sigla = sigla;
+        if (sedes !== null) o.sedes = sedes;
         if (!organizaciones_escribir(lista)) return [false, 'No se pudo guardar el cambio.'];
         const movidos = (antes.tipo !== tipo || antes.nombre !== nombre) ? usuarios_renombrar_organizacion(antes.tipo, antes.nombre, nombre) : 0;
         const extra = movidos ? ` Se actualizó también en ${movidos} usuario(s).` : '';
@@ -641,6 +681,84 @@ function organizaciones_cambiar_estado(id) {
         return organizaciones_escribir(lista) ? [true, `«${o.nombre}» fue ${txt}.`] : [false, 'No se pudo guardar el cambio.'];
     }
     return [false, 'La organización no existe.'];
+}
+
+// ══ Sedes de las organizaciones ═══════════════════════════════════════════════════════════════════════════════════════
+// Una organización (empresa, con su sigla) puede tener varias sedes {codigo, nombre, activa}. Cada usuario tiene `sedes`: los
+// códigos que puede ver; vacío = todas las de su organización.
+let _SEDES_RESTR = {};   // caché por usuario: se vacía al escribir usuarios u organizaciones
+function sedes_de_organizacion(tipo_actor, nombre, solo_activas) {
+    const o = organizaciones_todas().find(x => x.tipo_actor === tipo_actor && x.nombre === nombre);
+    const l = (o && o.sedes) || [];
+    return solo_activas ? l.filter(x => x.activa !== false) : l;
+}
+/** Sedes activas que un usuario puede usar (las suyas dentro de su organización). Sin sedes en la organización → []. */
+function sedes_permitidas(u) {
+    if (!u) return [];
+    const todas = sedes_de_organizacion(u.tipo_actor, u.organizacion, true);
+    const mias = Array.isArray(u.sedes) ? u.sedes : [];
+    return mias.length ? todas.filter(x => mias.includes(x.codigo)) : todas;
+}
+/** Restricción de vista de un usuario: null si ve toda su organización; si no {org, codigos}. */
+function sedes_restriccion(usuario) {
+    if (!usuario) return null;
+    if (_SEDES_RESTR[usuario] !== undefined) return _SEDES_RESTR[usuario];
+    const u = usuarios_obtener(usuario);
+    let r = null;
+    if (u && Array.isArray(u.sedes) && u.sedes.length) r = { org: u.organizacion, codigos: u.sedes };
+    _SEDES_RESTR[usuario] = r;
+    return r;
+}
+function sedes_nombre_norm(n) {
+    let t = String(n || '').toUpperCase();
+    [['ÁÀÄ', 'A'], ['ÉÈË', 'E'], ['ÍÌÏ', 'I'], ['ÓÒÖ', 'O'], ['ÚÙÜ', 'U'], ['Ñ', 'N']].forEach(g => { t = t.replace(new RegExp('[' + g[0] + ']', 'g'), g[1]); });
+    t = t.replace(/EN LIQUIDACION/g, ' ').replace(/[^A-Z0-9 ]/g, ' ').replace(/\b(S A S|SAS|S A|SA|LTDA|C I|CI)\b/g, ' ');
+    return t.replace(/\s+/g, ' ').trim();
+}
+function sedes_buscar_sigla_en(orgs, sigla) {
+    const s = String(sigla || '').toUpperCase();
+    return orgs.find(x => String(x.sigla || '').toUpperCase() === s) || orgs.find(x => (x.sedes || []).some(y => y.codigo === s)) || null;
+}
+/** Empresa (con sus sedes) a la que corresponde una sigla: de empresa o de sede. null si no se conoce. */
+function sedes_buscar_sigla(sigla) {
+    const s = String(sigla || '').toUpperCase(); if (!s) return null;
+    const o = sedes_buscar_sigla_en(organizaciones_todas(), s);
+    return o ? { org: o, sede: (o.sedes || []).find(y => y.codigo === s) || null } : null;
+}
+/**
+ * Carga las empresas y sedes de data/sedes.js (una vez por versión del archivo): enlaza cada empresa con la organización de igual
+ * nombre o la crea, agrega las sedes que falten (sin tocar las ya editadas) y, a los usuarios de ERC que quedaron en una
+ * organización «(por asignar)», les pone la empresa que corresponde a su sigla. Solo en modo local.
+ */
+function sedes_sembrar() {
+    if (typeof NA_SEDES === 'undefined' || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.sedes.version') : null; } catch (e) { /* nada */ }
+    if (previa === NA_SEDES.version) return;
+    const orgs = organizaciones_todas();
+    const propio = x => x.tipo_actor === 'EAI' && !/\(POR ASIGNAR\)/i.test(x.nombre);
+    NA_SEDES.empresas.forEach(e => {
+        const en = sedes_nombre_norm(e.nombre);
+        let o = orgs.find(x => String(x.sigla || '').toUpperCase() === e.sigla)
+            || orgs.find(x => propio(x) && sedes_nombre_norm(x.nombre) === en)
+            || orgs.find(x => propio(x) && en.length >= 8 && sedes_nombre_norm(x.nombre).length >= 8 && (sedes_nombre_norm(x.nombre).includes(en) || en.includes(sedes_nombre_norm(x.nombre))));
+        if (!o) { o = { id: _maxId(orgs) + 1, tipo_actor: 'EAI', nombre: e.nombre, ubicacion: '', activo: true }; orgs.push(o); }
+        o.sigla = e.sigla; o.sedes = o.sedes || [];
+        e.sedes.forEach(s => { if (!o.sedes.some(x => x.codigo === s.codigo)) o.sedes.push({ codigo: s.codigo, nombre: s.nombre, activa: s.activa !== false }); });
+    });
+    // Usuarios de ERC sin empresa: por su sigla (de empresa o de sede)
+    const usuarios = usuarios_todos(); let cambios = 0;
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (!u.sigla || !/\(por asignar\)$/i.test(String(u.organizacion || ''))) return;
+        const hit = sedes_buscar_sigla_en(orgs.filter(x => !/\(POR ASIGNAR\)/i.test(x.nombre)), u.sigla);
+        if (hit && hit.tipo_actor === u.tipo_actor) { u.organizacion = hit.nombre; if (!Array.isArray(u.sedes)) u.sedes = []; cambios++; }
+    });
+    // Las organizaciones provisionales que quedaron sin usuarios se retiran
+    const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+    organizaciones_escribir(orgs.filter(o => !/\(por asignar\)$/i.test(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
+    if (cambios) usuarios_escribir(usuarios);
+    try { if (ls) ls.setItem('novedapp.sedes.version', NA_SEDES.version); } catch (e) { /* nada */ }
 }
 
 // ══ enrutamiento.php ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -819,6 +937,9 @@ function novedad_usuarios_etiquetados(n) {
  * cualquier usuario etiquetado por nombre y, en el gestor, las dirigidas a su actor.
  */
 function novedad_visible_para(n, perfil, usuario, actor) {
+    // Sedes: quien solo tiene algunas sedes de su organización no ve las novedades de las demás sedes de esa organización
+    const rs = sedes_restriccion(usuario);
+    if (rs && n.organizacion === rs.org && n.sede && !rs.codigos.includes(n.sede)) return false;
     if (permisos_tiene(perfil, 'ver_todas')) return true;
     if ((n.usuario_reportante || '') === usuario) return true;
     if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;

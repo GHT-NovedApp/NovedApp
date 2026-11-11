@@ -59,7 +59,7 @@ function detalle_html(novedad, parcial, nuevo) {
         '<span class="badge badge--' + novedad.estado + '">' + h(ucfirst(String(novedad.estado).replace(/_/g, ' '))) + '</span>' +
         '<span class="badge badge--reporte">' + h(novedad_tipologias(novedad).join(' · ')) + '</span>' +
         (novedad.tipo_operacion || []).map(op => '<span class="badge badge--en_gestion">' + tipos_operacion_etiqueta([op], true) + '</span>').join('') +
-        '</div></div><div class="dn-x5"><div><strong>' + h(novedad.id) + '</strong></div><div>' + h(novedad.organizacion) + ' · ' + texto_visible(novedad.tipo_actor_reportante) + '</div>' +
+        '</div></div><div class="dn-x5"><div><strong>' + h(novedad.id) + '</strong></div><div>' + h(novedad.organizacion) + (novedad.sede_nombre ? ' · ' + h(novedad.sede_nombre) : '') + ' · ' + texto_visible(novedad.tipo_actor_reportante) + '</div>' +
         '<div>' + h(String(novedad.fecha_creacion).substring(0, 16)) + '</div>' +
         (novedad.fecha_despacho ? '<div>Despacho: ' + h(trim(novedad.fecha_despacho + ' ' + (novedad.hora_despacho || ''))) + '</div>' : '') + '</div></div>';
 

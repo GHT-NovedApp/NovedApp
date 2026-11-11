@@ -78,6 +78,13 @@
       <strong>${h(SESSION.tipo_actor)}</strong>
       <span>${h(SESSION.organizacion)}</span>
       ${(() => { const yo = usuarios_obtener(SESSION.usuario) || {}; const p = [yo.sigla ? 'Sigla ' + yo.sigla : ''].filter(Boolean); return p.length ? '<span class="nn-x2" title="Tomado de tu cuenta">' + h(p.join(' · ')) + '</span>' : ''; })()}
+      ${(() => {
+          const sd = sedes_permitidas(usuarios_obtener(SESSION.usuario));
+          if (!sd.length) return '';
+          if (sd.length === 1) return '<span class="nn-sede"><span class="nn-x2">Sede</span> <strong>' + h(sd[0].nombre) + '</strong><input type="hidden" name="sede" value="' + h(sd[0].codigo) + '"></span>';
+          return '<span class="nn-sede"><label class="nn-x2" for="sede">Sede <span class="req">*</span></label> <select name="sede" id="sede" required><option value="">Elige la sede…</option>' +
+              sd.map(x => '<option value="' + h(x.codigo) + '">' + h(x.nombre) + ' (' + h(x.codigo) + ')</option>').join('') + '</select></span>';
+      })()}
     </div>
     <span class="nn-meta-fecha" id="nn-fecha-live"></span>
   </div>
@@ -864,6 +871,15 @@
         });
         const T = v => String(v === undefined || v === null ? '' : v).trim();
 
+        // Sede: quien tiene sedes asignadas debe indicar de cuál es la novedad (solo una de las suyas)
+        const sedes_yo = sedes_permitidas(usuarios_obtener(SESSION.usuario));
+        let sede_cod = '', sede_nom = '';
+        if (sedes_yo.length) {
+            const elegida = sedes_yo.find(x => x.codigo === T(P.sede).toUpperCase());
+            if (!elegida) return { render: true, error_info: 'Elige la sede a la que pertenece la novedad.' };
+            sede_cod = elegida.codigo; sede_nom = elegida.nombre;
+        }
+
         const ops = [];
         const op = T(P.tipo_operacion);
         const claves_op_activas = tipos_op_activos.map(t => t.clave);
@@ -968,6 +984,7 @@
             tipo_operacion: ops.length ? ops : [claves_op_activas[0] || 'exportacion'],
             tipo_actor_reportante: SESSION.tipo_actor,
             organizacion: SESSION.organizacion,
+            sede: sede_cod, sede_nombre: sede_nom,
             usuario_reportante: SESSION.usuario,
             estado: estado,
             fecha_creacion: date('Y-m-d H:i:s'),

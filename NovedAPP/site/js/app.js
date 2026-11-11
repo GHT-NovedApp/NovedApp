@@ -413,6 +413,7 @@ document.addEventListener('keydown', e => {
 // ══ Arranque ══════════════════════════════════════════════════════════════════════════════════════════════════════════
 async function na_iniciar() {
     sesion_cargar();
+    try { sedes_sembrar(); } catch (e) { console.error('sedes_sembrar', e); }
     if (be_configurado()) {
         document.getElementById('app').innerHTML = '<main class="container"><p style="padding:2rem;text-align:center;color:#64748b">Conectando con el servidor…</p></main>';
         try { await be_arrancar(); }
