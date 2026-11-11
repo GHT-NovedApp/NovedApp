@@ -21,7 +21,7 @@ function aplicar_css(lista) {
     quiero.forEach(f => {
         if (!NA_CSS_ACTIVAS[f]) {
             const l = document.createElement('link');
-            l.rel = 'stylesheet'; l.href = 'css/' + f;
+            l.rel = 'stylesheet'; l.href = 'css/' + f + (window.NA_VERSION ? '?v=' + window.NA_VERSION : '');
             document.head.appendChild(l);
             NA_CSS_ACTIVAS[f] = l;
         }
