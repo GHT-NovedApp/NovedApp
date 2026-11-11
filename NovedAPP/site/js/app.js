@@ -183,25 +183,43 @@ NA.pages.login = {
         if (!error && ctx.get.error === 'inactivo') error = 'Tu cuenta ha sido desactivada.';
         const usr = (ctx.extra && ctx.extra.usuario) || '';
         const sub = 'font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;margin:.55rem 0 .2rem';
-        const hints = be_activo() ? '' : LOGIN_FILAS.map(([t, filas]) => '<div style="' + sub + '">' + t + '</div>' +
+        const erc_local = !!window.NA_ERC && !be_activo();   // entorno local con los usuarios de ERC: sin lista de claves de demostración
+        const hints = (be_activo() || erc_local) ? '' : LOGIN_FILAS.map(([t, filas]) => '<div style="' + sub + '">' + t + '</div>' +
             filas.map(([a, b]) => '<div class="login-hint__row"><span>' + a + '</span><code>' + b + '</code></div>').join('')).join('');
-        return '<div class="login-wrapper"><div class="login-card"><div class="login-logo">' +
-            '<img src="assets/logo_ght.jpeg" alt="GHT Growers Hub Trading" style="height:56px;width:auto;object-fit:contain;display:block;margin:0 auto .75rem;">' +
-            '<span class="login-logo__title">NovedApp</span><span class="login-logo__sub">Sistema de Novedades Operativas — GHT Corporation</span></div>' +
-            (error ? '<div class="alert alert--error">' + h(error) + '</div>' : '') +
+        const OJO = '<svg id="login-ojo" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">' +
+            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>' +
+            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
+        const FIGURA = '<svg class="login-brand__figura" width="340" height="400" viewBox="0 0 140 165" fill="none" stroke="white" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<g transform="translate(72,68)"><rect x="-26" y="-24" width="52" height="48" rx="12" transform="rotate(18)"/><rect x="-16" y="-13" width="32" height="26" rx="7" transform="rotate(18)"/>' +
+            '<line x1="3" y1="32" x2="1" y2="46"/><circle cx="-6" cy="54" r="5.5"/><circle cx="10" cy="57" r="7.5"/><path d="M-18,67 C-26,76 -18,87 -7,83 C-4,74 -18,67 -18,67 Z"/><path d="M1,46 C13,55 20,68 13,78"/></g></svg>';
+        return '<div class="login-shell">' +
+            '<div class="login-brand">' + FIGURA +
+            '<div class="login-brand__marca"><img class="login-brand__logo" src="assets/logo_ght.jpeg" alt="GHT"><p class="login-brand__empresa">Growers Hub Trading</p></div>' +
+            '<div class="login-brand__centro"><p class="login-brand__lema">Novedades operativas,<br>resueltas a tiempo.</p><span class="login-brand__linea"></span></div>' +
+            '<p class="login-brand__pie">NovedApp · Sistema de Novedades</p></div>' +
+            '<div class="login-card"><div class="login-logo-movil"><img src="assets/logo_ght.jpeg" alt="GHT Growers Hub Trading"></div>' +
+            '<h1 class="login-card__titulo">NovedApp</h1><p class="login-card__sub">Ingrese sus credenciales para acceder al sistema.</p>' +
+            (error ? '<div class="alert alert--error" role="alert">' + h(error) + '</div>' : '') +
             '<form method="post"><div class="login-form__group"><label for="usuario">Usuario</label>' +
-            '<input type="text" id="usuario" name="usuario" required autocomplete="username" value="' + h(usr) + '" placeholder="Ej: gestor_osl"></div>' +
-            '<div class="login-form__group"><label for="password">Contraseña</label>' +
-            '<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••"></div>' +
+            '<input type="text" id="usuario" name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" value="' + h(usr) + '" placeholder="' + (erc_local ? 'Ej: PL-NOMBRE' : 'Nombre de usuario') + '"></div>' +
+            '<div class="login-form__group"><label for="password">Contraseña</label><div class="login-clave">' +
+            '<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••">' +
+            '<button type="button" class="login-clave__ver" id="login-ver" aria-label="Mostrar contraseña" aria-pressed="false">' + OJO + '</button></div></div>' +
             '<button type="submit" class="login-form__submit">Ingresar</button></form>' +
-            (be_activo() ? '<p style="font-size:.75rem;color:#94a3b8;margin:1rem 0 0;text-align:center">¿Olvidaste tu contraseña? Pídele al administrador que la restablezca.</p>' :
-                '<div class="login-hint"><div class="login-hint__title">Usuarios de prueba</div>' + hints + '</div>' +
-                '<p style="font-size:.7rem;color:#94a3b8;margin:.9rem 0 0;text-align:center">Demo estática (GitHub Pages): los datos se guardan solo en este navegador. ' +
+            (be_activo() ? '<p class="login-nota">¿Olvidaste tu contraseña? Pídele al administrador que la restablezca.</p>' :
+                (hints ? '<div class="login-hint"><div class="login-hint__title">Usuarios de prueba</div>' + hints + '</div>' : '') +
+                '<p class="login-nota">' + (erc_local ? 'Entorno local con los usuarios de ERC.' : 'Demo estática (GitHub Pages).') + ' Los datos se guardan solo en este navegador. ' +
                 '<a href="#" data-restablecer="1">Restablecer datos</a></p>') +
             '</div></div>';
     },
     /** Con Supabase la entrada es asíncrona (Auth): el formulario se gestiona aquí y no con el enrutador. */
     mount(raiz) {
+        const ver = raiz.querySelector('#login-ver'), campo = raiz.querySelector('#password');
+        if (ver && campo) ver.addEventListener('click', () => {   // mostrar u ocultar la contraseña
+            const mostrar = campo.type === 'password';
+            campo.type = mostrar ? 'text' : 'password';
+            ver.setAttribute('aria-pressed', mostrar ? 'true' : 'false'); ver.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        });
         if (!be_activo()) return;
         const form = raiz.querySelector('form'); if (!form) return;
         form.setAttribute('data-no-router', '1');
@@ -222,7 +240,7 @@ NA.pages.login = {
         });
     },
     post(ctx, d) {
-        const user = trim(d.usuario), pass = trim(d.password), usuarios = usuarios_todos();
+        const user = trim(d.usuario).toLowerCase(), pass = trim(d.password), usuarios = usuarios_todos();   // en ERC el usuario se escribe en mayúsculas; aquí se guarda en minúsculas
         let error = '';
         if (usuarios[user]) {
             const u = usuarios[user];
@@ -279,7 +297,8 @@ function pintar(method, post, extra) {
     } catch (e) {
         if (e instanceof NARedirect) {
             // Sin sesión: se recuerda a dónde iba (p. ej. el enlace de un correo) para llevarlo ahí tras entrar
-            if (/^login(\?|$)/.test(e.ruta) && route !== 'login' && route !== 'index') { try { window.sessionStorage.setItem('novedapp.destino', route + (query ? '?' + query : '')); } catch (x) { /* nada */ } }
+            // («logout» no se recuerda: al iniciar sesión cerraría la sesión de inmediato)
+            if (/^login(\?|$)/.test(e.ruta) && !['login', 'index', 'logout'].includes(route)) { try { window.sessionStorage.setItem('novedapp.destino', route + (query ? '?' + query : '')); } catch (x) { /* nada */ } }
             ir(e.ruta); return;
         }
         console.error(e);

@@ -14,6 +14,8 @@
 <script src="data/seed.js"></script>
 <script src="vendor/supabase-js-2.57.4.js"></script>
 <script src="js/supabase-config.js"></script>
+<!-- Entorno local con usuarios de ERC: solo existe en el equipo de desarrollo (ignorado por git) y solo se carga desde localhost o file://. -->
+<script>if (/^(localhost|127\.0\.0\.1|)$/.test(location.hostname)) document.write('<script src="data/erc.local.js"><\/script>');</script>
 <script src="js/backend-map.js"></script>
 <script src="js/backend.js"></script>
 <script src="js/php.js"></script>

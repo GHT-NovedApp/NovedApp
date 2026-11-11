@@ -94,6 +94,13 @@
             const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
 
             const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
+            // Cuentas de ERC: datos de contacto y nodo bajo el usuario (los conductores se muestran en su propia sección)
+            const info_erc = u => {
+                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || '', u.nodo ? 'Nodo ' + u.nodo : ''].filter(Boolean);
+                return partes.length ? '<span class="pz-erc">' + h(partes.join(' · ')) + '</span>' : '';
+            };
+            const n_conductores = Object.values(usuarios).filter(u => u.tipo_actor === 'CONDUCTOR').length;
+            const n_usuarios = Object.keys(usuarios).length - n_conductores;
             let filas = '';
             Object.keys(usuarios).forEach(k => {
                 const u = usuarios[k];
@@ -101,9 +108,9 @@
                 const es_yo = k === yo.usuario;
                 const puedo_tocar = soy_admin || !['administrador', 'torre_control'].includes(u.perfil);
                 const buscable = mb_strtolower(u.nombre + ' ' + k + ' ' + u.rol_organizacional + ' ' + u.organizacion + ' ' + u.tipo_actor);
-                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
+                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-grupo="' + (u.tipo_actor === 'CONDUCTOR' ? 'conductor' : 'usuario') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
                     '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
-                    '<code class="pz-user">' + h(k) + '</code></td>' +
+                    '<code class="pz-user">' + h(k) + '</code>' + info_erc(u) + '</td>' +
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
                     '<td><span class="pz-org">' + h(u.organizacion || '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span></td>' +
                     '<td>' + badge_permiso(u.perfil) +
@@ -135,6 +142,9 @@
                 '<span class="pz-perm-card__body">' + badge_permiso(k) + '<span class="pz-perm-card__desc">' + h(PERMISOS_SISTEMA[k].desc) + '</span></span></label>').join('');
 
             return '<div class="card">' + parametrizacion_tabs('usuarios') + flash_mostrar(flash) +
+                '<div class="pz-grupos" role="tablist" aria-label="Tipo de cuentas">' +
+                '<button type="button" role="tab" class="pz-grupo" id="pz-g-usuario" data-grupo="usuario" aria-selected="true">Usuarios <span class="pz-grupo__n">' + n_usuarios + '</span></button>' +
+                '<button type="button" role="tab" class="pz-grupo" id="pz-g-conductor" data-grupo="conductor" aria-selected="false">Conductores <span class="pz-grupo__n">' + n_conductores + '</span></button></div>' +
                 '<div class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
                 '<input type="search" id="pz-buscar" aria-label="Buscar usuarios" placeholder="Buscar por nombre, usuario, cargo u organización…"></div>' +
                 '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
@@ -257,7 +267,14 @@
                 dlgU.showModal();
                 $('u-usuario').focus();
             }
-            $('pz-btn-nuevo').addEventListener('click', () => abrirUsuario(null));
+            $('pz-btn-nuevo').addEventListener('click', () => {
+                abrirUsuario(null);
+                if (document.getElementById('pz-g-conductor').getAttribute('aria-selected') === 'true') {   // sección Conductores: ya viene como conductor y con permiso de reportante
+                    $('u-actor').value = 'CONDUCTOR'; cargarOrgs('CONDUCTOR', '');
+                    document.querySelectorAll('input[name="perfil"]').forEach(r => { r.checked = (r.value === 'reportante'); });
+                    actualizarParam();
+                }
+            });
             document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrirUsuario(b.dataset.editar)));
             document.querySelectorAll('[data-clave]').forEach(b => {
                 b.addEventListener('click', () => {
@@ -273,16 +290,26 @@
 
             // Filtros de la tabla
             const filas = Array.prototype.slice.call(document.querySelectorAll('#pz-tabla tbody tr'));
+            let grupo = 'usuario';   // sección activa: «usuario» (todas las cuentas salvo conductores) o «conductor»
             function filtrar() {
                 const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value;
-                let n = 0;
+                let n = 0, total = 0;
                 filas.forEach(tr => {
-                    const ok = (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
+                    const delGrupo = tr.dataset.grupo === grupo; if (delGrupo) total++;
+                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
                     tr.hidden = !ok; if (ok) n++;
                 });
-                $('pz-count').textContent = n + ' de ' + filas.length + ' usuarios';
+                $('pz-count').textContent = n + ' de ' + total + (grupo === 'conductor' ? ' conductores' : ' usuarios');
                 $('pz-vacio').hidden = n !== 0;
             }
+            function cambiarGrupo(g) {
+                grupo = g;
+                document.querySelectorAll('.pz-grupo').forEach(b => b.setAttribute('aria-selected', b.dataset.grupo === g ? 'true' : 'false'));
+                $('pz-btn-nuevo').textContent = g === 'conductor' ? '+ Nuevo conductor' : '+ Nuevo usuario';
+                $('pz-tabla').querySelector('caption').textContent = g === 'conductor' ? 'Conductores del sistema' : 'Usuarios del sistema';
+                filtrar();
+            }
+            document.querySelectorAll('.pz-grupo').forEach(b => b.addEventListener('click', () => cambiarGrupo(b.dataset.grupo)));
             // El filtro de rol es un subfiltro de la organización: solo ofrece los roles de los usuarios de la organización elegida
             function actualizarRoles() {
                 const org = $('pz-f-org').value, sel = $('pz-f-cargo'), previo = sel.value;
