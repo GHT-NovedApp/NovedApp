@@ -43,34 +43,63 @@ function ind_minutos_a_respuesta(n, autor) {
     const a = ind_ms(n.fecha_creacion), b = r ? ind_ms(r.fecha) : null;
     return a !== null && b !== null && b >= a ? (b - a) / 60000 : null;
 }
+/** Mi papel como destinatario: 'principal' = me la dirigieron a mí; 'copia' = solo la sigo (novedades antiguas sin destinatarios: por usuario o por actor). */
+function ind_rol_dest(n) {
+    const yo = SESSION.usuario, r = novedad_rol_destinatario(n, yo);
+    if (r !== 'sin_destinatarios') return r;
+    const us = (n.respondentes_usuarios || []).map(u => (u && typeof u === 'object') ? u.usuario : u);
+    return (us.includes(yo) || (n.respondentes || []).includes(SESSION.tipo_actor)) ? 'principal' : '';
+}
+function ind_sin_respuesta(n, dias) {
+    const t = ind_ms(n.fecha_creacion);
+    return n.estado === 'abierta' && !(n.hilo || []).some(x => x.tipo === 'respuesta') && t !== null && (Date.now() - t) > dias * 86400000;
+}
+const IND_ROLES = { reporto: 'Lo que reporto', dirigidas: 'Me reportan', copia: 'En copia', sinresp: 'Sin respuesta' };
+/** Filtro de la lista según el indicador elegido (parámetros `rol` y `dias` de la dirección). */
+function dash_pasa_rol(n, rol, dias) {
+    if (!rol || !IND_ROLES[rol]) return true;
+    const mia = n.usuario_reportante === SESSION.usuario;
+    if (rol === 'reporto') return mia;
+    if (rol === 'dirigidas') return !mia && ind_rol_dest(n) === 'principal';
+    if (rol === 'copia') return !mia && ind_rol_dest(n) === 'copia';
+    return ind_sin_respuesta(n, parseInt(dias, 10) || ind_dias());
+}
+/** Campos ocultos para que buscar o filtrar no pierda el indicador elegido. */
+function dash_rol_hidden() {
+    const g = REQUEST.get || {};
+    return (g.rol && IND_ROLES[g.rol] ? '<input type="hidden" name="rol" value="' + h(g.rol) + '">' + (g.dias ? '<input type="hidden" name="dias" value="' + h(g.dias) + '">' : '') : '');
+}
 function dash_indicadores(lista) {
-    const yo = SESSION.usuario, actor = SESSION.tipo_actor, dias = ind_dias(), ahora = Date.now();
+    const yo = SESSION.usuario, dias = ind_dias(), ahora = Date.now();
     const esMia = n => n.usuario_reportante === yo;
-    const rol = n => {   // principal = me la dirigieron a mí; copia = solo la sigo (novedades antiguas sin destinatarios: por usuario o por actor)
-        const r = novedad_rol_destinatario(n, yo);
-        if (r !== 'sin_destinatarios') return r;
-        const us = (n.respondentes_usuarios || []).map(u => (u && typeof u === 'object') ? u.usuario : u);
-        return (us.includes(yo) || (n.respondentes || []).includes(actor)) ? 'principal' : '';
-    };
+    const rol = ind_rol_dest;
     const resumen = l => ({ total: l.length, activas: l.filter(n => ['abierta', 'en_gestion'].includes(n.estado)).length, resueltas: l.filter(n => n.estado === 'resuelta').length });
     const reporto = lista.filter(esMia), dirigidas = lista.filter(n => !esMia(n) && rol(n) === 'principal'), copia = lista.filter(n => !esMia(n) && rol(n) === 'copia');
     const meResponden = ind_promedio(reporto.map(n => ind_minutos_a_respuesta(n)).filter(v => v !== null));
     const respondo = ind_promedio(dirigidas.map(n => ind_minutos_a_respuesta(n, yo)).filter(v => v !== null));
-    const sinResp = lista.filter(n => n.estado === 'abierta' && !(n.hilo || []).some(x => x.tipo === 'respuesta') && ind_ms(n.fecha_creacion) !== null && (ahora - ind_ms(n.fecha_creacion)) > dias * 86400000)
-        .sort((a, b) => ind_ms(a.fecha_creacion) - ind_ms(b.fecha_creacion));
-    const col = (tit, l, nota) => { const r = resumen(l); return '<div class="ind-col"><h3 class="ind-tit">' + tit + '</h3><div class="ind-num">' + r.total + '</div>' +
-        '<div class="ind-sub">' + r.activas + ' activas · ' + r.resueltas + ' resueltas</div>' + (nota ? '<div class="ind-nota">' + nota + '</div>' : '') + '</div>'; };
+    const sinResp = lista.filter(n => ind_sin_respuesta(n, dias)).sort((a, b) => ind_ms(a.fecha_creacion) - ind_ms(b.fecha_creacion));
+    const gq = REQUEST.get || {};
+    // Cada indicador es un enlace: lleva a la lista de esas novedades (y se marca cuál está aplicado)
+    const col = (tit, l, nota, clave) => {
+        const r = resumen(l), act = gq.rol === clave;
+        return '<a class="ind-col ind-col--link' + (act ? ' ind-col--activa' : '') + '" href="' + h(R(REQUEST.route, { rol: clave, estado: 'todas' })) + '"' + (act ? ' aria-current="true"' : '') +
+            ' title="Ver estas novedades en la lista"><h3 class="ind-tit">' + tit + '</h3><div class="ind-num">' + r.total + '</div>' +
+            '<div class="ind-sub">' + r.activas + ' activas · ' + r.resueltas + ' resueltas</div>' + (nota ? '<div class="ind-nota">' + nota + '</div>' : '') + '</a>';
+    };
+    const banner = (gq.rol && IND_ROLES[gq.rol])
+        ? '<div class="ind-filtro" role="status">Mostrando en la lista: <strong>' + IND_ROLES[gq.rol] + (gq.rol === 'sinresp' ? ' (más de ' + (parseInt(gq.dias, 10) || dias) + ' días)' : '') + '</strong> · <a href="' + h(R(REQUEST.route, { estado: 'activas' })) + '">Quitar filtro</a></div>' : '';
     const edad = n => Math.floor((ahora - ind_ms(n.fecha_creacion)) / 86400000);
     const opciones = [1, 2, 3, 5, 7].map(d => '<option value="' + d + '"' + (d === dias ? ' selected' : '') + '>' + d + (d === 1 ? ' día' : ' días') + '</option>').join('');
     return '<details class="ind-panel" open><summary class="ind-resumen">Mis indicadores</summary><div class="ind-grid">' +
-        col('Lo que reporto', reporto, 'Me responden en <strong>' + ind_duracion(meResponden) + '</strong>') +
-        col('Me reportan', dirigidas, 'Respondo en <strong>' + ind_duracion(respondo) + '</strong>') +
-        col('En copia', copia, 'Solo las sigo') +
-        '<div class="ind-col ind-col--alerta"><h3 class="ind-tit">Sin respuesta hace más de <select class="ind-dias" aria-label="Días sin respuesta" ' +
+        col('Lo que reporto', reporto, 'Me responden en <strong>' + ind_duracion(meResponden) + '</strong>', 'reporto') +
+        col('Me reportan', dirigidas, 'Respondo en <strong>' + ind_duracion(respondo) + '</strong>', 'dirigidas') +
+        col('En copia', copia, 'Solo las sigo', 'copia') +
+        '<div class="ind-col ind-col--alerta' + (gq.rol === 'sinresp' ? ' ind-col--activa' : '') + '"><h3 class="ind-tit">Sin respuesta hace más de <select class="ind-dias" aria-label="Días sin respuesta" ' +
         'onchange="try{localStorage.setItem(\'novedapp.ind_dias\',this.value)}catch(e){};pintar(\'GET\',{},null)">' + opciones + '</select></h3>' +
-        '<div class="ind-num' + (sinResp.length ? ' ind-num--alerta' : '') + '">' + sinResp.length + '</div>' +
+        (sinResp.length ? '<a class="ind-num ind-num--alerta ind-num--link" href="' + h(R(REQUEST.route, { rol: 'sinresp', dias: dias, estado: 'abierta' })) + '" title="Ver estas novedades en la lista">' + sinResp.length + '</a>'
+            : '<div class="ind-num">0</div>') +
         (sinResp.length ? '<ul class="ind-lista">' + sinResp.slice(0, 3).map(n => '<li><a class="row-link" href="' + h(R('detalle_novedad', { id: n.id })) + '">' + h(n.id) + '</a> · ' + edad(n) + (edad(n) === 1 ? ' día' : ' días') + '</li>').join('') + '</ul>' + (sinResp.length > 3 ? '<div class="ind-nota">y ' + (sinResp.length - 3) + ' más</div>' : '') : '<div class="ind-sub">Todo atendido a tiempo</div>') +
-        '</div></div></details>';
+        '</div></div></details>' + banner;
 }
 function dash_kpi(ruta, estado, cls, etiqueta, valor) {
     return '<a href="' + h(kpi_href(ruta, estado)) + '" class="kpi-card ' + cls + '"' + kpi_actual(REQUEST_F.estado, REQUEST_F.estados, estado) + '>' +
@@ -136,6 +165,7 @@ NA.pages.dashboard_admin = {
 
         let filtradas = todas.filter(n => {
             if (!dash_pasa_estado(n, f_estado, f_estados, true)) return false;
+            if (!dash_pasa_rol(n, g.rol, g.dias)) return false;
             if (f_actor && n.tipo_actor_reportante !== f_actor) return false;
             if (f_tip && !novedad_tipologias(n).includes(f_tip)) return false;
             if (f_op && !(n.tipo_operacion || []).includes(f_op)) return false;
@@ -162,7 +192,8 @@ NA.pages.dashboard_admin = {
         const adv_n = [f_actor, f_tip, f_op, f_desde, f_hasta].filter(Boolean).length + (f_estados.length ? 1 : 0);
         const params_base = sin_vacios({ search: f_search, actor: f_actor, tipologia: f_tip, operacion: f_op, desde: f_desde, hasta: f_hasta });
         const db_url = (base, extra) => R('dashboard_admin', sin_vacios(Object.assign({}, base, extra || {})));
-        const params_est = f_estados.length ? Object.assign({}, params_base, { estados: f_estados }) : params_base;
+        const params_rol = (g.rol && IND_ROLES[g.rol]) ? sin_vacios({ rol: g.rol, dias: g.dias }) : {};   // el indicador elegido se conserva al ordenar o paginar
+        const params_est = Object.assign({}, params_base, params_rol, f_estados.length ? { estados: f_estados } : {});
         const export_url = R('exportar_excel', Object.assign({}, params_est, { estado: f_estado }));
         const estado_labels = { activas: 'Activas (abiertas + en gestión)', abierta: 'Abiertas', en_gestion: 'En gestión', resuelta: 'Resueltas', reporte: 'Reportes', todas: 'Todas' };
         const ahora = time();
@@ -182,7 +213,7 @@ NA.pages.dashboard_admin = {
             '<a href="' + h(db_url(params_base, { estado: k_val })) + '" class="kpi-card ' + k_cls + '"' + (!f_estados.length && f_estado === k_val ? ' aria-current="true"' : '') + '>' +
             '<span class="kpi-val">' + k_n + '</span><span class="kpi-lbl">' + k_lbl + '</span></a>').join('') + '</nav>' + dash_indicadores(todas);
 
-        o += '<form method="get" data-route="dashboard_admin" id="db-form"><input type="hidden" name="estado" value="' + h(f_estado) + '"><div class="db-toolbar">' +
+        o += '<form method="get" data-route="dashboard_admin" id="db-form"><input type="hidden" name="estado" value="' + h(f_estado) + '">' + dash_rol_hidden() + '<div class="db-toolbar">' +
             '<div class="db-search-wrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
             '<input type="search" name="search" class="db-search" id="db-search" aria-label="Buscar novedades" placeholder="Buscar por ID, novedad u organización… (/)" value="' + h(f_search) + '"></div>' +
             '<button type="submit" class="btn btn--secondary btn--sm">Buscar</button>' +
@@ -281,6 +312,7 @@ NA.pages.dashboard_torre = {
         const tips_u = sort_natural_ci(array_unique(tipologias_todas().map(t => t.codigo).concat(...todas.map(novedad_tipologias))));
         const filtradas = todas.filter(n => {
             if (!dash_pasa_estado(n, f_estado, f_estados, false)) return false;
+            if (!dash_pasa_rol(n, g.rol, g.dias)) return false;
             if (f_actor && n.tipo_actor_reportante !== f_actor) return false;
             if (f_tip && !novedad_tipologias(n).includes(f_tip)) return false;
             if (f_op && !(n.tipo_operacion || []).includes(f_op)) return false;
@@ -299,7 +331,7 @@ NA.pages.dashboard_torre = {
             dash_kpi(base, 'abierta', 'kpi-card--primary', 'Abiertas', stats.abierta) + dash_kpi(base, 'en_gestion', 'kpi-card--gestion', 'En Gestión', stats.en_gestion) +
             dash_kpi(base, 'reporte', 'kpi-card--reporte', 'Reportes', stats.reporte) + dash_kpi(base, 'resuelta', 'kpi-card--resuelta', 'Resueltas', stats.resuelta) +
             dash_kpi(base, 'todas', 'kpi-card--total', 'Total', stats.total) + '</nav>' + dash_indicadores(todas);
-        o += '<form method="get" data-route="dashboard_torre" id="db-form"><div class="db-toolbar">' +
+        o += '<form method="get" data-route="dashboard_torre" id="db-form">' + dash_rol_hidden() + '<div class="db-toolbar">' +
             '<input type="text" name="search" class="db-search" placeholder="Buscar por ID, novedad u organizacion..." value="' + h(f_search) + '">' +
             dash_tabs(base, f_estado, f_estados) +
             '<button type="button" class="db-adv-toggle ' + (adv_open ? 'open' : '') + '" id="adv-toggle">&#9881; Filtros' + (adv_open ? ' <span class="dr-x15">ON</span>' : '') + '</button>' +
@@ -351,7 +383,7 @@ function dash_simple(ctx, cfg) {
     const f_search = trim(g.search), f_estado = g.estado === undefined ? 'activas' : trim(g.estado);
     const f_estados = dash_estados_multi(g);
     REQUEST_F = { estado: f_estado, estados: f_estados };
-    const filtradas = mis.filter(n => dash_pasa_estado(n, f_estado, f_estados, false) && (!f_search || dash_coincide_busqueda(n, f_search)));
+    const filtradas = mis.filter(n => dash_pasa_estado(n, f_estado, f_estados, false) && dash_pasa_rol(n, g.rol, g.dias) && (!f_search || dash_coincide_busqueda(n, f_search)));
     const stats = dash_stats(mis);
     const base = cfg.ruta;
     const gq = Object.assign({}, g); delete gq.ver;
@@ -361,7 +393,7 @@ function dash_simple(ctx, cfg) {
         dash_kpi(base, 'abierta', 'kpi-card--primary', 'Abiertas', stats.abierta) + dash_kpi(base, 'en_gestion', 'kpi-card--gestion', 'En Gestión', stats.en_gestion) +
         dash_kpi(base, 'reporte', 'kpi-card--reporte', 'Reportes', stats.reporte) + dash_kpi(base, 'resuelta', 'kpi-card--resuelta', 'Resueltas', stats.resuelta) +
         dash_kpi(base, 'todas', 'kpi-card--total', 'Total mis novedades', stats.total) + '</nav>' + dash_indicadores(mis);
-    o += '<form method="get" data-route="' + base + '"><div class="db-toolbar">' +
+    o += '<form method="get" data-route="' + base + '">' + dash_rol_hidden() + '<div class="db-toolbar">' +
         '<input type="text" name="search" class="db-search" placeholder="Buscar por ID, novedad u organizacion..." value="' + h(f_search) + '">' + dash_tabs(base, f_estado, f_estados) +
         '<div class="dr-x2"><a href="' + h(R('exportar_excel', gq)) + '" data-export class="btn btn--outline btn--sm" title="Exporta tus novedades con los filtros actuales">Exportar</a>' +
         '<a href="' + R('nueva_novedad') + '" class="btn btn--primary btn--sm">' + cfg.cta + '</a></div></div>' +

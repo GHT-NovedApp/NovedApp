@@ -17,3 +17,13 @@
 .ind-lista { list-style:none; margin:.35rem 0 0; padding:0; font-size:.8rem; }
 .ind-lista li { padding:.1rem 0; }
 @media (max-width:640px) { .ind-col { border-right:0; border-bottom:1px solid var(--border-soft, #d5e6dc); } .ind-col:last-child { border-bottom:0; } }
+
+/* Los indicadores son enlaces: llevan a la lista de esas novedades */
+a.ind-col--link { display:block; color:inherit; text-decoration:none; cursor:pointer; transition:background .15s; }
+a.ind-col--link:hover { background:var(--surface-tint, #f2f7f4); }
+a.ind-col--link:focus-visible { outline:2px solid var(--secondary-dark, #2d6e31); outline-offset:-2px; }
+.ind-col--activa { background:var(--surface-tint, #eef5ec); box-shadow:inset 0 -3px 0 var(--secondary-dark, #2d6e31); }
+a.ind-num--link { display:block; text-decoration:none; }
+a.ind-num--link:hover { text-decoration:underline; }
+.ind-filtro { margin:.1rem 0 .8rem; padding:.45rem .8rem; background:var(--surface-tint, #eef5ec); border-radius:8px; font-size:.85rem; }
+.ind-filtro a { margin-left:.2rem; }
