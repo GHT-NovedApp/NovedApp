@@ -77,7 +77,7 @@
       <span class="nn-x2">Actor</span>
       <strong>${h(SESSION.tipo_actor)}</strong>
       <span>${h(SESSION.organizacion)}</span>
-      ${(() => { const yo = usuarios_obtener(SESSION.usuario) || {}; const p = [yo.sigla ? 'Sigla ' + yo.sigla : '', yo.nodo && yo.nodo !== yo.sigla ? 'Nodo ' + yo.nodo : ''].filter(Boolean); return p.length ? '<span class="nn-x2" title="Tomado de tu cuenta">' + h(p.join(' · ')) + '</span>' : ''; })()}
+      ${(() => { const yo = usuarios_obtener(SESSION.usuario) || {}; const p = [yo.sigla ? 'Sigla ' + yo.sigla : ''].filter(Boolean); return p.length ? '<span class="nn-x2" title="Tomado de tu cuenta">' + h(p.join(' · ')) + '</span>' : ''; })()}
     </div>
     <span class="nn-meta-fecha" id="nn-fecha-live"></span>
   </div>

@@ -121,7 +121,7 @@ foreach ($erc as $r) {
         'password_hash' => 's256$' . $sal . '$' . hash('sha256', $sal . $clave),
         'correo' => $correo, 'nombre' => $nombre, 'rol_organizacional' => '', 'perfil' => $perfil, 'tipo_actor' => $tipo, 'organizacion' => $org,
         'activo' => (string)($r['activo'] ?? '1') === '1', 'puede_parametrizar' => false, 'fecha_creacion' => (string)($r['creado_en'] ?? ''),
-        'erc' => true, 'erc_id' => (string)($r['id'] ?? ''), 'login_erc' => $login, 'sigla' => $sigla, 'nodo' => (string)($r['nodo'] ?? ''),
+        'erc' => true, 'erc_id' => (string)($r['id'] ?? ''), 'login_erc' => $login, 'sigla' => $sigla,
         'cedula' => (string)($r['cedula'] ?? ''), 'telefono' => (string)($r['telefono'] ?? ''), 'permiso_erc' => (string)($r['permiso'] ?? ''), 'rol_erc' => $rol,
     ];
     $stats['total']++; $stats['perfil'][$perfil] = ($stats['perfil'][$perfil] ?? 0) + 1;

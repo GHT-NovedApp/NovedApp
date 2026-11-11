@@ -94,9 +94,9 @@
             const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
 
             const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
-            // Cuentas de ERC: datos de contacto y nodo bajo el usuario (los conductores se muestran en su propia sección)
+            // Cuentas de ERC: datos de contacto bajo el usuario (los conductores se muestran en su propia sección)
             const info_erc = u => {
-                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || '', u.nodo ? 'Nodo ' + u.nodo : ''].filter(Boolean);
+                const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || ''].filter(Boolean);
                 return partes.length ? '<span class="pz-erc">' + h(partes.join(' · ')) + '</span>' : '';
             };
             const n_conductores = Object.values(usuarios).filter(u => u.tipo_actor === 'CONDUCTOR').length;
