@@ -184,6 +184,8 @@ function usuarios_guardar(inp, original, quien_edita) {
     if (!PERMISOS_SISTEMA[perfil]) return [false, 'Selecciona los permisos del sistema.'];
     if (correo !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return [false, 'El correo no tiene un formato válido.'];
     if (correo.length > 200) return [false, 'El correo no puede superar los 200 caracteres.'];
+    const cedula = trim(String(inp.cedula ?? '')).replace(/[\s.]/g, '');
+    if (cedula !== '' && !/^[0-9A-Za-z-]{5,20}$/.test(cedula)) return [false, 'La cédula debe tener entre 5 y 20 caracteres (solo números, sin puntos ni espacios).'];
 
     const todos = usuarios_todos();
     const previo = original !== null ? (todos[original] || null) : null;
@@ -210,7 +212,7 @@ function usuarios_guardar(inp, original, quien_edita) {
         todos[usuario] = {
             password_hash: password_hash(String(inp.password)),
             _clave: String(inp.password),   // transitoria: en modo Supabase viaja a la Edge Function y no se guarda
-            correo,
+            correo, cedula,
             nombre, rol_organizacional: cargo, perfil, tipo_actor: actor, organizacion: org, activo: true,
             puede_parametrizar: parametriza, fecha_creacion: _fechaHoraSeg(),
         };
@@ -218,6 +220,7 @@ function usuarios_guardar(inp, original, quien_edita) {
     }
     const nuevo = Object.assign({}, previo);
     nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org; nuevo.correo = correo;
+    if ('cedula' in inp) nuevo.cedula = cedula;
     if (es_admin) { nuevo.perfil = perfil; nuevo.puede_parametrizar = parametriza; }
     if (usuario !== original) { delete todos[original]; nuevo._original = original; }   // _original: la Edge Function renombra la cuenta de Auth
     todos[usuario] = nuevo;
