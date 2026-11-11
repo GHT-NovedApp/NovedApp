@@ -276,6 +276,11 @@
 <div class="modal-box nn-x32">
   <div class="modal-header"><h3>&#128666; Datos Terrestres</h3><button type="button" class="modal-close" data-cerrar="terrestre">×</button></div>
   <div class="modal-body">
+    <div class="campo-inline nn-conductor" id="sel-conductor-wrap" hidden>
+      <label for="sel-conductor">Conductor de <strong id="sel-conductor-ott"></strong></label>
+      <select id="sel-conductor" class="form-control"></select>
+      <small class="nn-ayuda">Elige uno de los conductores registrados de esta transportadora y se completan nombre y cédula; puedes corregirlos abajo.</small>
+    </div>
     <div class="nn-x33">
       <div class="campo-inline"><label>OTT / Transportador</label><input type="text" id="g_ott" name="ott" class="form-control" placeholder="Empresa"></div>
       <div class="campo-inline"><label>Placa</label><input type="text" id="g_placa" name="placa" class="form-control" placeholder="ABC-123"></div>
@@ -642,6 +647,29 @@
             return { permitido: permitido, destinatariosOTT: ott };
         }
         function terrestreExigido() { const m = terrestreMotivos(); return m.permitido && m.destinatariosOTT.length > 0; }
+        // Lista de conductores de la transportadora OTT a la que va dirigida la novedad (cuentas de ERC enlazadas por su sigla).
+        // Al elegir uno se completan conductor y cédula; la empresa se propone con el nombre de la OTT. Todo sigue siendo editable.
+        function poblarConductores() {
+            const wrap = $('sel-conductor-wrap'), sel = $('sel-conductor'); if (!wrap || !sel) return;
+            const d = terrestreMotivos().destinatariosOTT[0];
+            if (!d) { wrap.hidden = true; return; }
+            const gOtt = $('g_ott'), gCond = $('g_conductor'), gCed = $('g_cedula'), empresa = d.organizacion || d.nombre;
+            if (sel.dataset.ott !== d.usuario) {   // cambió la OTT: se rehace la lista y se limpian los datos que venían de la elección anterior
+                if (sel.dataset.ott) {
+                    if (gOtt && gOtt.value === sel.dataset.empresa) gOtt.value = '';
+                    if (sel.dataset.elegido) { if (gCond) gCond.value = ''; if (gCed) gCed.value = ''; }
+                }
+                const lista = conductores_de_ott(d.usuario);
+                sel.innerHTML = '<option value="">Seleccionar conductor…</option>' +
+                    lista.map(c => '<option value="' + h(c.usuario) + '">' + h(c.nombre) + (c.cedula ? ' — CC ' + h(c.cedula) : '') + '</option>').join('') +
+                    '<option value="__otro">Otro conductor (escribir)</option>';
+                sel.dataset.ott = d.usuario; sel.dataset.elegido = ''; sel.dataset.n = String(lista.length);
+            }
+            if (gOtt && !gOtt.disabled && !gOtt.value) gOtt.value = empresa;
+            sel.dataset.empresa = empresa;
+            $('sel-conductor-ott').textContent = empresa;
+            wrap.hidden = sel.dataset.n === '0' || !gCond || gCond.disabled;
+        }
         function evaluarTerrestre() {
             const m = terrestreMotivos(), activo = terrestreExigido();
             activarPill('terrestre', activo);
@@ -700,6 +728,7 @@
         function abrirModalGrupo(nombre) {
             const overlay = $('modal-' + nombre); if (!overlay) return;
             if (nombre === 'tiempos') horaReporteAhora();
+            if (nombre === 'terrestre') poblarConductores();
             overlay.classList.add('open');
         }
         function cerrarModalGrupo(nombre) { const o = $('modal-' + nombre); if (o) o.classList.remove('open'); }
@@ -726,6 +755,14 @@
             if (btn) btn.addEventListener('click', () => abrirModalGrupo(nombre));
             const o = $('modal-' + nombre);
             if (o) o.addEventListener('click', e => { if (e.target === o) cerrarModalGrupo(nombre); });
+        });
+        $('sel-conductor').addEventListener('change', function () {
+            const gCond = $('g_conductor'), gCed = $('g_cedula');
+            if (this.value === '__otro' || this.value === '') { this.dataset.elegido = ''; if (this.value === '__otro' && gCond) { gCond.value = ''; if (gCed) gCed.value = ''; gCond.focus(); } return; }
+            const c = conductores_de_ott(this.dataset.ott).find(x => x.usuario === this.value); if (!c) return;
+            if (gCond) gCond.value = c.nombre;
+            if (gCed) gCed.value = c.cedula || '';
+            this.dataset.elegido = c.usuario;
         });
         raiz.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrarModalGrupo(b.dataset.cerrar)));
         raiz.querySelectorAll('[data-guardar]').forEach(b => b.addEventListener('click', () => guardarModalGrupo(b.dataset.guardar)));

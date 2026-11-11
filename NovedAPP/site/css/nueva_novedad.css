@@ -563,3 +563,9 @@
 .nn-x7 .nn-x9 { height:100%; }
 .nn-x7 .nn-x10 { flex:1 1 auto; height:auto; min-height:84px; }
 #adjunto-container, #correo-container { margin-top:.35rem; }
+
+/* Terrestre: lista de conductores de la transportadora OTT (cuentas de ERC) */
+.nn-conductor { margin-bottom:1rem; padding:.8rem .9rem; background:var(--surface-tint, #f2f7f4); border:1px solid var(--border-soft, #d5e6dc); border-radius:10px; }
+.nn-conductor[hidden] { display:none; }
+.nn-conductor label { display:block; font-weight:600; font-size:.85rem; margin-bottom:.4rem; }
+.nn-ayuda { display:block; margin-top:.4rem; font-size:.75rem; color:var(--text-muted, #64748b); }

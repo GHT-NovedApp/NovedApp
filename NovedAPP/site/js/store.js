@@ -126,6 +126,20 @@ function usuarios_todos() {
     return r;
 }
 function usuarios_obtener(usuario) { return usuarios_todos()[usuario] || null; }
+/**
+ * Conductores (cuentas de ERC) de una transportadora OTT. Se enlazan por la sigla de la cuenta (BV → BV-…) y, si la cuenta no
+ * tiene sigla, por el nombre de la organización. Devuelve solo los activos, ordenados por nombre.
+ */
+function conductores_de_ott(usuario) {
+    const todos = usuarios_todos(), ott = todos[usuario];
+    if (!ott) return [];
+    const sigla = String(ott.sigla || '').toUpperCase(), org = String(ott.organizacion || '').trim().toUpperCase();
+    return Object.keys(todos).map(k => Object.assign({ usuario: k }, todos[k]))
+        .filter(u => u.tipo_actor === 'CONDUCTOR' && !empty_(u.activo) &&
+            (sigla ? String(u.sigla || '').toUpperCase() === sigla : (org && String(u.organizacion || '').trim().toUpperCase() === org)))
+        .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
+        .map(u => ({ usuario: u.usuario, nombre: u.nombre, cedula: u.cedula || '', telefono: u.telefono || '' }));
+}
 /** Comprueba la contraseña contra hash o, en cuentas sembradas, contra el texto original. */
 function usuarios_clave_valida(u, clave) {
     if (u.password_hash) return password_verify(clave, u.password_hash);

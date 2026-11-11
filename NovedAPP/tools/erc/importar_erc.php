@@ -73,6 +73,14 @@ foreach ($empresa_de as $sigla => $empresa) {
         foreach ($orgs_ott as $o) { $p = similitud($empresa, $o['nombre']); if ($p > $mejor_p) { $seg = $mejor_p; $mejor_p = $p; $mejor = $o['nombre']; } elseif ($p > $seg) $seg = $p; }
         if ($mejor !== null && $mejor_p >= 0.67 && $mejor_p - $seg >= 0.2) $elegida = $mejor;
     }
+    if ($elegida === null) {                                    // el nombre de ERC está contenido en una sola organización (TRANSBEDOYA ⊂ TRANSBEDOYA VALLEJO)
+        $vistas = ['SAS', 'S', 'A', 'DE', 'LA', 'EL', 'Y', 'LTDA'];
+        $t_e = array_values(array_diff(array_unique(explode(' ', norm($empresa))), $vistas, ['']));
+        $solidez = $t_e && (count($t_e) >= 2 || strlen($t_e[0]) >= 7);   // evita nombres de una sola palabra corta
+        $cont = [];
+        if ($solidez) foreach ($orgs_ott as $o) { $t_o = array_diff(explode(' ', norm($o['nombre'])), $vistas); if (!array_diff($t_e, $t_o)) $cont[] = $o['nombre']; }
+        if (count($cont) === 1) $elegida = $cont[0];
+    }
     if ($elegida === null) { $elegida = mb_strtoupper($empresa); $nuevas_ott[$elegida] = true; }
     $org_ott_de[$sigla] = $elegida;
 }
