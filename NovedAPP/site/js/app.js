@@ -201,7 +201,8 @@ NA.pages.login = {
             '<h1 class="login-card__titulo">NovedApp</h1><p class="login-card__sub">Ingrese sus credenciales para acceder al sistema.</p>' +
             (error ? '<div class="alert alert--error" role="alert">' + h(error) + '</div>' : '') +
             '<form method="post"><div class="login-form__group"><label for="usuario">Usuario</label>' +
-            '<input type="text" id="usuario" name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" value="' + h(usr) + '" placeholder="' + (erc_local ? 'Ej: PL-NOMBRE' : 'Nombre de usuario') + '"></div>' +
+            '<input type="text" id="usuario" name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" value="' + h(usr) + '" placeholder="' + (erc_local ? 'Ej: PL-NOMBRE' : 'Nombre de usuario') + '">' +
+            '<p class="login-sigla" id="login-sigla" role="status" aria-live="polite" hidden></p></div>' +
             '<div class="login-form__group"><label for="password">Contraseña</label><div class="login-clave">' +
             '<input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••">' +
             '<button type="button" class="login-clave__ver" id="login-ver" aria-label="Mostrar contraseña" aria-pressed="false">' + OJO + '</button></div></div>' +
@@ -220,6 +221,20 @@ NA.pages.login = {
             campo.type = mostrar ? 'text' : 'password';
             ver.setAttribute('aria-pressed', mostrar ? 'true' : 'false'); ver.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
         });
+        // Primer filtro: la sigla del usuario (SIGLA-nombre) dice a qué empresa pertenece. Solo con cuentas de ERC en modo local.
+        const campoU = raiz.querySelector('#usuario'), aviso = raiz.querySelector('#login-sigla');
+        if (campoU && aviso && !be_activo()) {
+            const pintarSigla = () => {
+                const f = login_filtro_sigla(campoU.value);
+                aviso.className = 'login-sigla'; aviso.hidden = true;
+                if (!f || f.vacio) return;
+                aviso.hidden = false;
+                if (!f.conocida) { aviso.classList.add('login-sigla--no'); aviso.textContent = 'La sigla ' + f.sigla + ' no pertenece a ninguna empresa registrada.'; return; }
+                aviso.classList.add('login-sigla--si');
+                aviso.textContent = f.sigla + ' · ' + (f.varias ? 'varias empresas' : f.organizacion) + (f.tipos.length ? ' · ' + f.tipos.join(', ') : '') + (f.provisional ? ' (empresa por asignar)' : '');
+            };
+            campoU.addEventListener('input', pintarSigla); pintarSigla();
+        }
         if (!be_activo()) return;
         const form = raiz.querySelector('form'); if (!form) return;
         form.setAttribute('data-no-router', '1');
@@ -242,7 +257,9 @@ NA.pages.login = {
     post(ctx, d) {
         const user = trim(d.usuario).toLowerCase(), pass = trim(d.password), usuarios = usuarios_todos();   // en ERC el usuario se escribe en mayúsculas; aquí se guarda en minúsculas
         let error = '';
-        if (usuarios[user]) {
+        const filtro = login_filtro_sigla(user);   // primer filtro: la sigla debe pertenecer a una empresa conocida
+        if (filtro && filtro.sigla && !filtro.conocida) error = 'La sigla ' + filtro.sigla + ' no pertenece a ninguna empresa registrada.';
+        else if (usuarios[user]) {
             const u = usuarios[user];
             if (!u.activo) error = 'Tu cuenta esta desactivada. Contacta al administrador.';
             else if (usuarios_clave_valida(u, pass)) { sesion_iniciar(user, u); return { redirect: destino_pendiente() }; }

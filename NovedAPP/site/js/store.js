@@ -126,6 +126,29 @@ function usuarios_todos() {
     return r;
 }
 function usuarios_obtener(usuario) { return usuarios_todos()[usuario] || null; }
+
+/** Sigla de un usuario ERC «SIGLA-NOMBRE» (prefijo antes del guion, en mayúsculas). Las cuentas de empresa («BV») son su propia sigla. */
+function sigla_de_usuario(texto) {
+    const t = String(texto || '').trim().toUpperCase();
+    return t.indexOf('-') > 0 ? t.slice(0, t.indexOf('-')) : t;
+}
+/**
+ * Primer filtro del inicio de sesión: a qué empresa pertenece la sigla escrita. Solo aplica con cuentas de ERC (traen «sigla»);
+ * devuelve null si no hay cuentas de ERC (demo, Supabase) para no estorbar. Respuesta: {sigla, conocida, organizacion, tipos, n}.
+ */
+function login_filtro_sigla(texto) {
+    const sigla = sigla_de_usuario(texto);
+    if (!sigla) return { sigla: '', conocida: false, vacio: true };
+    const todos = usuarios_todos();
+    const de_erc = Object.values(todos).filter(u => u && u.sigla);
+    if (!de_erc.length) return null;
+    const mias = de_erc.filter(u => String(u.sigla).toUpperCase() === sigla);
+    if (!mias.length) return { sigla, conocida: false };
+    const orgs = Array.from(new Set(mias.map(u => u.organizacion).filter(Boolean)));
+    const tipos = Array.from(new Set(mias.map(u => u.tipo_actor).filter(Boolean)));
+    const prov = orgs.length === 1 && /\(por asignar\)$/.test(orgs[0]);
+    return { sigla, conocida: true, organizacion: orgs[0] || '', varias: orgs.length > 1, tipos, n: mias.length, provisional: prov };
+}
 /**
  * Conductores (cuentas de ERC) de una transportadora OTT. Se enlazan por la sigla de la cuenta (BV → BV-…) y, si la cuenta no
  * tiene sigla, por el nombre de la organización. Devuelve solo los activos, ordenados por nombre.

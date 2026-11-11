@@ -23,7 +23,7 @@ function sesion_destruir() {
 function sesion_iniciar(usuario, u) {
     Object.assign(SESSION, {
         usuario, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion,
-        activo: u.activo, puede_parametrizar: !!u.puede_parametrizar,
+        activo: u.activo, puede_parametrizar: !!u.puede_parametrizar, sigla: u.sigla || '', nodo: u.nodo || '',
     });
     sesion_guardar();
 }
@@ -36,7 +36,7 @@ function verificar_sesion(perfil_requerido) {
     if (!actual || !actual.activo) { sesion_destruir(); redirigir('login?error=inactivo'); }
     Object.assign(SESSION, {
         activo: true, nombre: actual.nombre, perfil: actual.perfil, tipo_actor: actual.tipo_actor,
-        organizacion: actual.organizacion, puede_parametrizar: !!actual.puede_parametrizar,
+        organizacion: actual.organizacion, puede_parametrizar: !!actual.puede_parametrizar, sigla: actual.sigla || '', nodo: actual.nodo || '',
     });
     sesion_guardar();
     // Admin y torre_control pasan siempre (las pantallas propias de su rol)

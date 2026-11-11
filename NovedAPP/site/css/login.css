@@ -73,3 +73,7 @@ body {
 .login-hint__row code { font-family:ui-monospace,Consolas,monospace; color:var(--login-verde); font-weight:700; }
 
 @media (prefers-reduced-motion:reduce) { .login-shell, .login-brand__figura { animation:none; } }
+
+.login-sigla { margin:.45rem 0 0; font-size:.8rem; font-weight:600; padding:.4rem .65rem; border-radius:8px; }
+.login-sigla--si { color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; }
+.login-sigla--no { color:#9a3412; background:#fff7ed; border:1px solid #fed7aa; }
