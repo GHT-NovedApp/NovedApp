@@ -136,7 +136,7 @@ foreach ($usuarios_demo as $k => $u) {
 // Organizaciones: las existentes + las nuevas/provisionales (con id consecutivo)
 $orgs = $orgs_seed; $id = 0; foreach ($orgs as $o) $id = max($id, (int)$o['id']);
 $existe = []; foreach ($orgs as $o) $existe[$o['tipo_actor'] . '|' . norm($o['nombre'])] = true;
-foreach ($orgs_nuevas as $o) { if (isset($existe[$o['tipo_actor'] . '|' . norm($o['nombre'])])) continue; $orgs[] = ['id' => ++$id, 'tipo_actor' => $o['tipo_actor'], 'nombre' => $o['nombre'], 'ubicacion' => $o['provisional'] ? 'Por asignar (pendiente de la tabla de nodos de ERC)' : '', 'activo' => true]; }
+foreach ($orgs_nuevas as $o) { if (isset($existe[$o['tipo_actor'] . '|' . norm($o['nombre'])])) continue; $orgs[] = ['id' => ++$id, 'tipo_actor' => $o['tipo_actor'], 'nombre' => $o['nombre'], 'ubicacion' => '', 'activo' => true]; }
 // Tipos de novedad: se completan con «datos necesarios» y «qué adjuntar» del CSV de Operativas (opcional: --oper="ruta.csv").
 // Los datos pasan a «campos del formulario» OPCIONALES (en Parametrización se marcan los que bloquean el envío). Los que ya tienen
 // campo en un modal de grupo habilitado (conductor, placa, EAI en Terrestre; MAWB, HAWB en Aéreo) no se repiten.

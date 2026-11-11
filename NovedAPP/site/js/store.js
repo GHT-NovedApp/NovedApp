@@ -725,6 +725,12 @@ function sedes_buscar_sigla(sigla) {
     const o = sedes_buscar_sigla_en(organizaciones_todas(), s);
     return o ? { org: o, sede: (o.sedes || []).find(y => y.codigo === s) || null } : null;
 }
+/** Quita de las organizaciones el texto provisional «Por asignar (pendiente de la tabla de nodos de ERC)» de la ubicación. */
+function organizaciones_limpiar_ubicacion() {
+    const orgs = organizaciones_todas(); let n = 0;
+    orgs.forEach(o => { if (/^Por asignar \(pendiente/i.test(String(o.ubicacion || ''))) { o.ubicacion = ''; n++; } });
+    if (n) organizaciones_escribir(orgs);
+}
 /**
  * Carga las empresas y sedes de data/sedes.js (una vez por versión del archivo): enlaza cada empresa con la organización de igual
  * nombre o la crea, agrega las sedes que falten (sin tocar las ya editadas) y, a los usuarios de ERC que quedaron en una

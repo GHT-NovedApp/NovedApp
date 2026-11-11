@@ -491,6 +491,7 @@
             const borrador = borrador_tomar('form_organizaciones');
 
             const f_q = trim(ctx.get.q), f_tipo = trim(ctx.get.tipo);
+            const f_orgs = (Array.isArray(ctx.get.org) ? ctx.get.org : (ctx.get.org && typeof ctx.get.org === 'object' ? Object.values(ctx.get.org) : (ctx.get.org ? [ctx.get.org] : []))).map(x => String(x)).filter(Boolean);
             const f_estado = ['1', '0'].includes(ctx.get.estado) ? ctx.get.estado : '';
             const todas = organizaciones_todas();
             ESTADO.organizaciones = { borrador, todas };
@@ -502,6 +503,7 @@
 
             const filtradas = todas.filter(o => {
                 if (f_tipo !== '' && o.tipo_actor !== f_tipo) return false;
+                if (f_tipo !== '' && f_orgs.length && !f_orgs.includes(o.nombre)) return false;
                 if (f_estado !== '' && Number(!!o.activo) !== parseInt(f_estado, 10)) return false;
                 if (f_q !== '' && stripos(o.nombre + ' ' + (o.ubicacion || ''), f_q) === -1) return false;
                 return true;
@@ -513,7 +515,7 @@
             const items = filtradas.slice((pagina - 1) * por_pagina, pagina * por_pagina);
             const tipos = organizaciones_tipos_actor();
 
-            const qs = extra => sin_vacios(Object.assign({ q: f_q, tipo: f_tipo, estado: f_estado }, extra || {}));
+            const qs = extra => sin_vacios(Object.assign({ q: f_q, tipo: f_tipo, org: f_tipo !== '' ? f_orgs : [], estado: f_estado }, extra || {}));
             const qsr = extra => { const q = http_build_query(qs(extra)); return q ? '?' + q : ''; };
             const volver_actual = http_build_query(qs({ p: pagina > 1 ? pagina : '' }));
             const href_p = p => '#/admin_organizaciones' + qsr({ p });
@@ -554,11 +556,16 @@
             return '<div class="card">' + parametrizacion_tabs('organizaciones') + flash_mostrar(flash) +
                 '<form method="get" data-route="admin_organizaciones" class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
                 '<input type="search" name="q" value="' + h(f_q) + '" aria-label="Buscar organizaciones" placeholder="Buscar por nombre o ubicación…"></div>' +
-                '<select name="tipo" aria-label="Filtrar por tipo de actor"><option value="">Todos los tipos de actor</option>' + optsTipo + '</select>' +
+                '<select name="tipo" id="f-tipo" aria-label="Filtrar por tipo de actor"><option value="">Todos los tipos de actor</option>' + optsTipo + '</select>' +
+                '<details class="pz-multi" id="f-org-wrap"' + (f_tipo === '' ? ' hidden' : '') + '><summary id="f-org-resumen">' + (f_orgs.length ? f_orgs.length + ' organización(es)' : 'Todas las organizaciones') + '</summary>' +
+                '<div class="pz-multi__panel"><input type="search" id="f-org-buscar" placeholder="Buscar organización…" aria-label="Buscar entre las organizaciones">' +
+                '<div class="pz-multi__acc"><button type="button" class="pz-btn" id="f-org-ninguna">Quitar selección</button></div>' +
+                '<div class="pz-multi__lista" id="f-org-lista">' + (f_tipo !== '' ? todas.filter(o => o.tipo_actor === f_tipo).sort((a, b) => strcmp(a.nombre, b.nombre)).map(o =>
+                    '<label class="pz-multi__op"><input type="checkbox" name="org[]" value="' + h(o.nombre) + '"' + (f_orgs.includes(o.nombre) ? ' checked' : '') + '> ' + h(o.nombre) + '</label>').join('') : '') + '</div></div></details>' +
                 '<select name="estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option>' +
                 '<option value="1" ' + (f_estado === '1' ? 'selected' : '') + '>Activas</option><option value="0" ' + (f_estado === '0' ? 'selected' : '') + '>Inactivas</option></select>' +
                 '<button type="submit" class="btn btn--secondary btn--sm">Filtrar</button>' +
-                (f_q !== '' || f_tipo !== '' || f_estado !== '' ? '<a href="' + R('admin_organizaciones') + '" class="btn btn--outline btn--sm">Limpiar</a>' : '') +
+                (f_q !== '' || f_tipo !== '' || f_estado !== '' || f_orgs.length ? '<a href="' + R('admin_organizaciones') + '" class="btn btn--outline btn--sm">Limpiar</a>' : '') +
                 '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nueva organización</button></form>' +
                 '<p class="pz-count">' + total + ' de ' + todas.length + ' organizaciones</p>' +
                 '<div class="table-wrap">' + tabla + '</div></div>' +
@@ -587,6 +594,33 @@
             est.todas.forEach(o => { ORGS[o.id] = o; });
             const BORRADOR = est.borrador;
             const dlg = document.getElementById('dlg-org'), $ = id => document.getElementById(id);
+            // Filtro por organización: depende del tipo de actor elegido; se puede marcar una o varias
+            const resumen = () => { const n = document.querySelectorAll('#f-org-lista input:checked').length; $('f-org-resumen').textContent = n ? n + ' organización(es)' : 'Todas las organizaciones'; };
+            const pintarOrgs = () => {
+                const tipo = $('f-tipo').value, wrap = $('f-org-wrap'), lista = $('f-org-lista');
+                const marcadas = new Set(Array.prototype.map.call(lista.querySelectorAll('input:checked'), i => i.value));
+                wrap.hidden = tipo === '';
+                if (tipo === '') { lista.innerHTML = ''; resumen(); return; }
+                const tipoPrevio = lista.dataset.tipo; lista.dataset.tipo = tipo;
+                const nombres = est.todas.filter(o => o.tipo_actor === tipo).map(o => o.nombre).sort((a, b) => a.localeCompare(b, 'es'));
+                if (tipoPrevio === tipo && lista.children.length) { resumen(); return; }
+                lista.innerHTML = '';
+                nombres.forEach(nm => {
+                    const l = document.createElement('label'); l.className = 'pz-multi__op';
+                    const i = document.createElement('input'); i.type = 'checkbox'; i.name = 'org[]'; i.value = nm; i.checked = marcadas.has(nm);
+                    i.addEventListener('change', resumen);
+                    l.appendChild(i); l.appendChild(document.createTextNode(' ' + nm)); lista.appendChild(l);
+                });
+                resumen();
+            };
+            $('f-org-lista').dataset.tipo = $('f-tipo').value;
+            $('f-org-lista').addEventListener('change', resumen);
+            $('f-tipo').addEventListener('change', () => { $('f-org-lista').innerHTML = ''; $('f-org-lista').dataset.tipo = ''; pintarOrgs(); });
+            $('f-org-buscar').addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                document.querySelectorAll('#f-org-lista .pz-multi__op').forEach(l => { l.hidden = q !== '' && l.textContent.toLowerCase().indexOf(q) === -1; });
+            });
+            $('f-org-ninguna').addEventListener('click', () => { document.querySelectorAll('#f-org-lista input').forEach(i => { i.checked = false; }); resumen(); });
             document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(dlg)));
             dlg.addEventListener('click', e => { if (e.target === dlg) cerrar_dialogo(dlg); });
             function abrir(id, b) {
