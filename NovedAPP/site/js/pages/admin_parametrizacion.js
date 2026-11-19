@@ -304,7 +304,7 @@
                 $('u-actor').value = actor;
                 const orgSel = b.organizacion !== undefined ? b.organizacion : (u ? u.organizacion : '');
                 cargarOrgs(actor, orgSel);
-                const lSed = b.sedes !== undefined ? (Array.isArray(b.sedes) ? b.sedes : (b.sedes && typeof b.sedes === 'object' ? Object.values(b.sedes) : [b.sedes])) : (u ? u.sedes : []);
+                const lSed = (b.sedes_form !== undefined || b.sedes !== undefined) ? (Array.isArray(b.sedes) ? b.sedes : (b.sedes && typeof b.sedes === 'object' ? Object.values(b.sedes) : (b.sedes ? [b.sedes] : []))) : (u ? u.sedes : []);
                 pintarSedes(actor, orgSel, lSed);
                 const perfil = b.perfil !== undefined ? b.perfil : (u ? u.perfil : '');
                 document.querySelectorAll('input[name="perfil"]').forEach(r => { r.checked = (r.value === perfil); r.disabled = !SOY_ADMIN; });

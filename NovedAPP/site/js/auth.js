@@ -21,6 +21,7 @@ function sesion_destruir() {
     try { window.sessionStorage.removeItem(SESION_KEY); } catch (e) { /* nada */ }
 }
 function sesion_iniciar(usuario, u) {
+    if (typeof sedes_cache_limpiar === 'function') sedes_cache_limpiar();
     Object.assign(SESSION, {
         usuario, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion,
         activo: u.activo, puede_parametrizar: !!u.puede_parametrizar, sigla: u.sigla || '',
@@ -29,6 +30,7 @@ function sesion_iniciar(usuario, u) {
 }
 
 function verificar_sesion(perfil_requerido) {
+    if (typeof sedes_cache_limpiar === 'function') sedes_cache_limpiar();
     perfil_requerido = perfil_requerido || '';
     if (!SESSION.usuario) redirigir('login');
     // Se revalida contra el almacén en cada petición: un usuario inactivado o con permisos cambiados lo nota de inmediato.

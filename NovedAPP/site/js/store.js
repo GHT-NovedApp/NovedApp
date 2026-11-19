@@ -111,10 +111,10 @@ const PERMISOS_SISTEMA = {
     administrador: { label: 'Administrador', desc: 'Acceso total al sistema y a la parametrización.' },
     torre_control: { label: 'Torre de Control', desc: 'Visualización global y gestión de alertas. Parametriza solo si el administrador se lo otorga.' },
     gestor: { label: 'Gestor / Respondiente', desc: 'Responde y gestiona novedades en el flujo de conversación.' },
-    reportante: { label: 'Reportante', desc: 'Crea y hace seguimiento a sus propias novedades.' },
+    reportante: { label: 'Reportante', desc: 'Crea novedades y hace seguimiento a las de su organización, en las sedes que tiene asignadas.' },
 };
 
-function usuarios_escribir(todos) { _SEDES_RESTR = {}; return db_escribir('usuarios', todos); }
+function usuarios_escribir(todos) { _SEDES_RESTR = Object.create(null); return db_escribir('usuarios', todos); }
 
 function usuarios_normalizar(u) {
     return Object.assign({ rol_organizacional: '', puede_parametrizar: false, activo: true, tipo_actor: '', organizacion: '', fecha_creacion: '', correo: '' }, u);
@@ -219,7 +219,7 @@ function usuarios_guardar(inp, original, quien_edita) {
     let sedes = null;
     if (inp.sedes_form !== undefined) {
         const lista = Array.isArray(inp.sedes) ? inp.sedes : (inp.sedes && typeof inp.sedes === 'object' ? Object.values(inp.sedes) : (inp.sedes ? [inp.sedes] : []));
-        const validas = sedes_de_organizacion(actor, org).map(x => x.codigo);
+        const validas = sedes_de_organizacion(actor, org, true).map(x => x.codigo);
         const elegidas = array_unique(lista.map(x => String(x).trim().toUpperCase()).filter(Boolean));
         if (elegidas.some(c => !validas.includes(c))) return [false, 'Una de las sedes elegidas no pertenece a la organización.'];
         sedes = (elegidas.length === 0 || elegidas.length >= validas.length) ? [] : elegidas;
@@ -297,6 +297,16 @@ function usuarios_cambiar_estado(usuario, quien_edita) {
     return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» ${txt}.`] : [false, 'No se pudo guardar el cambio.'];
 }
 /** Si cambia el nombre de una organización, actualiza el texto guardado en sus usuarios. */
+/** Al renombrar o cambiar de tipo una organización, sus novedades pasan al nombre y tipo nuevos (para que su gente siga viéndolas). */
+function novedades_renombrar_organizacion(tipo_antes, antes, tipo_nuevo, despues) {
+    const todas = storage_leer_novedades(); let n = 0;
+    Object.keys(todas).forEach(k => {
+        const x = todas[k];
+        if (x && x.organizacion === antes && (!x.tipo_actor_reportante || x.tipo_actor_reportante === tipo_antes)) { x.organizacion = despues; if (x.tipo_actor_reportante) x.tipo_actor_reportante = tipo_nuevo; n++; }
+    });
+    if (n) db_escribir('novedades', todas);
+    return n;
+}
 function usuarios_renombrar_organizacion(tipo_actor, antes, despues) {
     const todos = usuarios_todos(); let n = 0;
     Object.keys(todos).forEach(k => {
@@ -606,7 +616,7 @@ function tipos_operacion_etiqueta(claves, sigla) {
 }
 
 // ══ organizaciones_store.php ═══════════════════════════════════════════════════════════════════════════════════════════
-function organizaciones_escribir(lista) { _SEDES_RESTR = {}; return db_escribir('organizaciones', lista); }
+function organizaciones_escribir(lista) { _SEDES_RESTR = Object.create(null); return db_escribir('organizaciones', lista); }
 function organizaciones_todas() { const l = db_leer('organizaciones'); return Array.isArray(l) ? l : []; }
 function organizaciones_obtener(id) { return organizaciones_todas().find(o => parseInt(o.id, 10) === id) || null; }
 /** Tipos de actor conocidos (los de las organizaciones + los de los usuarios), ordenados. */
@@ -638,7 +648,7 @@ function organizaciones_guardar(inp, id) {
             return [false, `Ya existe «${nombre}» con ese tipo de actor y ubicación.`];
         }
     }
-    if (sigla !== '' && lista.some(o => (id === null || parseInt(o.id, 10) !== id) && String(o.sigla || '').toUpperCase() === sigla)) return [false, `La sigla ${sigla} ya la usa otra organización.`];
+    if (sigla !== '' && lista.some(o => (id === null || parseInt(o.id, 10) !== id) && (String(o.sigla || '').toUpperCase() === sigla || (o.sedes || []).some(y => y.codigo === sigla)))) return [false, `La sigla ${sigla} ya la usa otra organización o sede.`];
     // Sedes: llegan como filas (código, nombre, estado). Solo se revisan si el formulario las trae.
     let sedes = null;
     if (inp.sedes_form !== undefined) {
@@ -651,6 +661,8 @@ function organizaciones_guardar(inp, id) {
             if (!/^[A-Z0-9-]{1,10}$/.test(cod)) return [false, `El código de sede «${cod}» no es válido (hasta 10 caracteres: letras, números o guion).`];
             if (mb_strlen(nom) < 2 || mb_strlen(nom) > 100) return [false, `La sede ${cod} necesita un nombre de 2 a 100 caracteres.`];
             if (sedes.some(x => x.codigo === cod)) return [false, `El código de sede ${cod} está repetido.`];
+            const choque = lista.find(x => (id === null || parseInt(x.id, 10) !== id) && (String(x.sigla || '').toUpperCase() === cod || (x.sedes || []).some(y => y.codigo === cod)));
+            if (choque) return [false, `El código ${cod} ya lo usa «${choque.nombre}»: elige otro.`];
             sedes.push({ codigo: cod, nombre: nom, activa: String(ests[i] ?? '1') !== '0' });
         }
         if (id !== null) {   // una sede con novedades no se borra: se inactiva
@@ -667,10 +679,13 @@ function organizaciones_guardar(inp, id) {
     for (const o of lista) {
         if (parseInt(o.id, 10) !== id) continue;
         const antes = { tipo: o.tipo_actor, nombre: o.nombre };
-        o.tipo_actor = tipo; o.nombre = nombre; o.ubicacion = ubi; o.sigla = sigla;
-        if (sedes !== null) o.sedes = sedes;
+        o.tipo_actor = tipo; o.nombre = nombre; o.ubicacion = ubi;
+        if (inp.sigla !== undefined) { if (sigla !== String(o.sigla || '')) o.editada = true; o.sigla = sigla; }
+        if (sedes !== null) { o.sedes = sedes; o.editada = true; }   // lo editado a mano no se pisa al recargar el catálogo de sedes
         if (!organizaciones_escribir(lista)) return [false, 'No se pudo guardar el cambio.'];
-        const movidos = (antes.tipo !== tipo || antes.nombre !== nombre) ? usuarios_renombrar_organizacion(antes.tipo, antes.nombre, nombre) : 0;
+        const cambioNombre = antes.tipo !== tipo || antes.nombre !== nombre;
+        const movidos = cambioNombre ? usuarios_renombrar_organizacion(antes.tipo, antes.nombre, nombre) : 0;
+        if (cambioNombre) novedades_renombrar_organizacion(antes.tipo, antes.nombre, tipo, nombre);   // sus novedades siguen siendo de la organización
         const extra = movidos ? ` Se actualizó también en ${movidos} usuario(s).` : '';
         return [true, `Organización «${nombre}» actualizada correctamente.${extra}`];
     }
@@ -690,7 +705,8 @@ function organizaciones_cambiar_estado(id) {
 // ══ Sedes de las organizaciones ═══════════════════════════════════════════════════════════════════════════════════════
 // Una organización (empresa, con su sigla) puede tener varias sedes {codigo, nombre, activa}. Cada usuario tiene `sedes`: los
 // códigos que puede ver; vacío = todas las de su organización.
-let _SEDES_RESTR = {};   // caché por usuario: se vacía al escribir usuarios u organizaciones
+let _SEDES_RESTR = Object.create(null);   // caché por usuario: se vacía al escribir usuarios u organizaciones, al iniciar sesión y en cada página
+function sedes_cache_limpiar() { _SEDES_RESTR = Object.create(null); }
 function sedes_de_organizacion(tipo_actor, nombre, solo_activas) {
     const o = organizaciones_todas().find(x => x.tipo_actor === tipo_actor && x.nombre === nombre);
     const l = (o && o.sedes) || [];
@@ -712,7 +728,15 @@ function sedes_alcance(usuario) {
     if (_SEDES_RESTR[usuario] !== undefined) return _SEDES_RESTR[usuario];
     const u = usuarios_obtener(usuario);
     let r = null;
-    if (u && u.organizacion) r = { org: u.organizacion, tipo: u.tipo_actor || '', codigos: Array.isArray(u.sedes) ? u.sedes : [] };
+    if (u && u.organizacion) {
+        let cod = Array.isArray(u.sedes) ? u.sedes : [];
+        if (cod.length) {   // solo las sedes que todavía existen y están activas; si ya no queda ninguna, no ve ninguna (no «todas»)
+            const vivas = sedes_de_organizacion(u.tipo_actor, u.organizacion, true).map(x => x.codigo);
+            cod = cod.filter(c => vivas.includes(c));
+            if (!cod.length) cod = ['-'];
+        }
+        r = { org: u.organizacion, tipo: u.tipo_actor || '', codigos: cod };
+    }
     _SEDES_RESTR[usuario] = r;
     return r;
 }
@@ -756,18 +780,27 @@ function organizaciones_limpiar_ubicacion() {
  * organización «(por asignar)», les pone la empresa que corresponde a su sigla. Solo en modo local.
  */
 function sedes_sembrar() {
-    if (typeof NA_SEDES === 'undefined' || (typeof be_activo === 'function' && be_activo())) return;
+    if (typeof NA_SEDES === 'undefined' || (typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
     const ls = db_ls(); let previa = null;
     try { previa = ls ? ls.getItem('novedapp.sedes.version') : null; } catch (e) { /* nada */ }
     if (previa === NA_SEDES.version) return;
     const orgs = organizaciones_todas();
     const propio = x => x.tipo_actor === 'EAI' && !/\(POR ASIGNAR\)/i.test(x.nombre);
+    const nombres_seed = new Map(NA_SEDES.empresas.map(e => [sedes_nombre_norm(e.nombre), e]));
+    // Reparación: una organización que quedó con la sigla de otra empresa del catálogo (p. ej. FF-BQ pegada a FF) vuelve a la suya
+    orgs.forEach(o => {
+        if (o.editada || !o.sigla) return;
+        const suya = NA_SEDES.empresas.find(e => e.sigla === o.sigla);
+        const real = nombres_seed.get(sedes_nombre_norm(o.nombre));
+        if (suya && real && real.sigla !== suya.sigla) { o.sigla = real.sigla; o.sedes = (o.sedes || []).filter(x => real.sedes.some(y => y.codigo === x.codigo)); }
+    });
     NA_SEDES.empresas.forEach(e => {
         const en = sedes_nombre_norm(e.nombre);
         let o = orgs.find(x => String(x.sigla || '').toUpperCase() === e.sigla)
-            || orgs.find(x => propio(x) && sedes_nombre_norm(x.nombre) === en)
-            || orgs.find(x => propio(x) && en.length >= 8 && sedes_nombre_norm(x.nombre).length >= 8 && (sedes_nombre_norm(x.nombre).includes(en) || en.includes(sedes_nombre_norm(x.nombre))));
+            || orgs.find(x => propio(x) && !x.sigla && sedes_nombre_norm(x.nombre) === en)
+            || orgs.find(x => propio(x) && !x.sigla && !nombres_seed.has(sedes_nombre_norm(x.nombre)) && en.length >= 8 && sedes_nombre_norm(x.nombre).length >= 8 && (sedes_nombre_norm(x.nombre).includes(en) || en.includes(sedes_nombre_norm(x.nombre))));
         if (!o) { o = { id: _maxId(orgs) + 1, tipo_actor: 'EAI', nombre: e.nombre, ubicacion: '', activo: true }; orgs.push(o); }
+        if (o.editada) return;   // lo que el administrador editó a mano no se pisa
         o.sigla = e.sigla; o.sedes = o.sedes || [];
         e.sedes.forEach(s => { if (!o.sedes.some(x => x.codigo === s.codigo)) o.sedes.push({ codigo: s.codigo, nombre: s.nombre, activa: s.activa !== false }); });
     });
@@ -969,7 +1002,7 @@ function novedad_visible_para(n, perfil, usuario, actor) {
     if ((n.usuario_reportante || '') === usuario) return true;
     if (novedad_de_su_organizacion(n, usuario)) return true;   // lo de su organización, en las sedes que tiene habilitadas
     if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;
-    if (perfil === 'gestor' && (n.respondentes || []).includes(actor)) {
+    if (perfil === 'gestor' && !rs && (n.respondentes || []).includes(actor)) {   // con sedes restringidas solo ve lo de sus sedes y donde lo etiquetaron
         // Dirigida a mi tipo de actor: si la novedad trae destinatarios concretos, solo la ve quien es de una organización destinataria;
         // las novedades antiguas (sin destinatarios) siguen viéndose por tipo de actor.
         const dest = (n.destinatarios || []).filter(d => d && !d.externo);

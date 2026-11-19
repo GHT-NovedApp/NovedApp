@@ -96,6 +96,7 @@ async function be_cargar() {
     const lecturas = await Promise.all(NA_COLECCIONES.map(n => be_leer_tabla(n).then(f => [n, NA_MAP.deFilas(n, f)])));
     const cache = {}, snap = {};
     lecturas.forEach(([n, v]) => { cache[n] = v; snap[n] = be_instantanea(n, v); });
+    if (typeof sedes_cache_limpiar === 'function') sedes_cache_limpiar();
     const huella = NA_MAP.estable(cache);
     const cambio = huella !== NA_BE.huella;
     NA_BE.cache = cache; NA_BE.snap = snap; NA_BE.huella = huella;

@@ -28,6 +28,8 @@ def main():
             if s['codigo'] in dueno and dueno[s['codigo']] != e['sigla']:
                 print('AVISO: la sede', s['codigo'], 'aparece en', dueno[s['codigo']], 'y', e['sigla'])
             dueno[s['codigo']] = e['sigla']
+    for e in empresas.values():
+        if '-' in e['sigla']: print('AVISO: la sigla', e['sigla'], 'lleva guion; el login corta el usuario en el primer guion y no la reconocerá')
     version = datetime.now().strftime('%Y%m%d%H%M%S')
     lista = sorted(empresas.values(), key=lambda e: e['sigla'])
     aqui = os.path.dirname(os.path.abspath(__file__))

@@ -183,9 +183,17 @@ def main():
             if vuelo and c in EN_MODAL['aereo']: continue
             campos.append({'nombre': legible(p), 'tipo': 'text', 'requerido': False})
         adj_txt = re.sub(r'\s*/\s*', ' / ', re.sub(r'\s+', ' ', adj.replace('\n', ' '))).strip().rstrip('.')
+        # Los campos de cada grupo son los que el tipo pide en «datos necesarios» (el formulario exige todos los habilitados):
+        # nunca los 8 de golpe. Sin datos explícitos: lo mínimo (empresa, placa, conductor) o (MAWB, HAWB).
+        t_map = {'ott': 'ott', 'placa': 'placa', 'conductor': 'conductor', 'auxiliar': 'auxiliar', 'cedula': 'cedula', 'ota': 'ota', 'uc': 'uc', 'eai': 'eai', 'eais': 'eai'}
+        a_map = {'mawb': 'mawb', 'hawb': 'hawb', 'vuelo': 'num_vuelo', 'numerodevuelo': 'num_vuelo'}
         cg = {}
-        if terr: cg['terrestre'] = GRUPOS['terrestre']
-        if vuelo: cg['aereo'] = GRUPOS['aereo']
+        if terr:
+            ft = [v for k2, v in t_map.items() if k2 in claves]
+            cg['terrestre'] = [x for x in GRUPOS['terrestre'] if x in ft or x == 'ott'] if ft else ['ott', 'placa', 'conductor']   # la empresa (OTT) siempre; se rellena sola
+        if vuelo:
+            fa = [v for k2, v in a_map.items() if k2 in claves]
+            cg['aereo'] = [x for x in GRUPOS['aereo'] if x in fa] or ['mawb', 'hawb']
         lista_causas = causas.get(k) or prev.get('causales', [])
         if campos: resumen['campos'] += 1
         if adj_txt: resumen['adjuntar'] += 1
@@ -213,14 +221,14 @@ def main():
           "  window.NA_SEED = window.NA_SEED || {};\n"
           "  var s = window.NA_SEED.storage_novedades_custom;\n"
           "  if (!s || Array.isArray(s)) s = window.NA_SEED.storage_novedades_custom = {};\n"
-          "  Object.keys(c.tipos).forEach(function (k) { if (!s[k]) s[k] = c.tipos[k]; });\n"
+          "  Object.keys(c.tipos).forEach(function (k) { if (!s[k] || s[k].creado_por === 'catalogo V6.19') s[k] = c.tipos[k]; });\n"
           "  try {   // almacén del navegador ya sembrado: se agregan solo los tipos que falten (no se borra nada)\n"
           "    var ls = window.localStorage, kk = 'novedapp.v1.novedades_custom';\n"
           "    if (ls.getItem('novedapp.catalogo.version') !== c.version) {\n"
           "      var raw = ls.getItem(kk);\n"
           "      if (raw !== null) {\n"
           "        var o = JSON.parse(raw); if (!o || Array.isArray(o)) o = {};\n"
-          "        Object.keys(c.tipos).forEach(function (k) { if (!o[k]) o[k] = c.tipos[k]; });\n"
+          "        Object.keys(c.tipos).forEach(function (k) { if (!o[k] || o[k].creado_por === 'catalogo V6.19') o[k] = c.tipos[k]; });\n"
           "        ls.setItem(kk, JSON.stringify(o));\n"
           "      }\n"
           "      ls.setItem('novedapp.catalogo.version', c.version);\n"

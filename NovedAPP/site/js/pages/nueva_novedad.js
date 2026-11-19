@@ -872,7 +872,11 @@
         const T = v => String(v === undefined || v === null ? '' : v).trim();
 
         // Sede: quien tiene sedes asignadas debe indicar de cuál es la novedad (solo una de las suyas)
-        const sedes_yo = sedes_permitidas(usuarios_obtener(SESSION.usuario));
+        const yo_fresco = usuarios_obtener(SESSION.usuario) || {};
+        const sedes_yo = sedes_permitidas(yo_fresco);
+        if (!sedes_yo.length && sedes_de_organizacion(yo_fresco.tipo_actor, yo_fresco.organizacion, true).length) {
+            return { render: true, error_info: 'Tu cuenta no tiene sedes habilitadas en tu organización. Pide al administrador que te asigne una.' };
+        }
         let sede_cod = '', sede_nom = '';
         if (sedes_yo.length) {
             const elegida = sedes_yo.find(x => x.codigo === T(P.sede).toUpperCase());
@@ -982,8 +986,8 @@
             tipologia: tips_cat.includes(tip_elegida) ? tip_elegida : (tips_cat[0] || ''),
             tipologias: array_unique((tips_cat.includes(tip_elegida) ? [tip_elegida] : []).concat(tips_cat)),
             tipo_operacion: ops.length ? ops : [claves_op_activas[0] || 'exportacion'],
-            tipo_actor_reportante: SESSION.tipo_actor,
-            organizacion: SESSION.organizacion,
+            tipo_actor_reportante: yo_fresco.tipo_actor || SESSION.tipo_actor,
+            organizacion: yo_fresco.organizacion || SESSION.organizacion,
             sede: sede_cod, sede_nombre: sede_nom,
             usuario_reportante: SESSION.usuario,
             estado: estado,

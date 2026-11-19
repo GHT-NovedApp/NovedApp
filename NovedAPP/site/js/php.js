@@ -86,6 +86,7 @@ function parse_str(qs) {
         const m = k.match(/^([^\[]+)((?:\[[^\]]*\])*)$/);
         if (!m || !m[2]) { res[k] = v; return; }
         const base = m[1], claves = m[2].slice(1, -1).split('][');
+        if ([base].concat(claves).some(c => c === '__proto__' || c === 'constructor' || c === 'prototype')) return;
         let cur = res, key = base;
         claves.forEach(c => {
             if (cur[key] === undefined || typeof cur[key] !== 'object') cur[key] = c === '' ? [] : {};
