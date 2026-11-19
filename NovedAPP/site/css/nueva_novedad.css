@@ -577,3 +577,6 @@
 
 .nn-sede { display:inline-flex; align-items:center; gap:.4rem; margin-left:.9rem; }
 .nn-sede select { padding:.25rem .5rem; border:1px solid #cbd5e1; border-radius:6px; font-size:.85rem; }
+
+.nn-invalido { border-color:#b91c1c !important; box-shadow:0 0 0 3px rgba(185,28,28,.12); }
+.nn-modal-error { margin-bottom:.75rem; }

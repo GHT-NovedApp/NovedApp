@@ -18,7 +18,8 @@ function detalle_procesar(id, d) {
     nov.hilo = nov.hilo || [];
     const msg = tipo => ({ autor: SESSION.usuario, nombre: SESSION.nombre, fecha: date('Y-m-d H:i'), tipo, mensaje, adjuntos: [] });
 
-    if (accion === 'responder' && puede_responder(nov) && mensaje) {
+    const abierta_o_gestion = ['abierta', 'en_gestion'].includes(nov.estado);
+    if (accion === 'responder' && puede_responder(nov) && mensaje && abierta_o_gestion) {
         nov.hilo.push(msg('respuesta'));
         if (nov.estado === 'abierta') nov.estado = 'en_gestion';
         storage_guardar_novedad(nov);
@@ -27,9 +28,9 @@ function detalle_procesar(id, d) {
     if (accion === 'replicar' && es_reportante(nov) && mensaje) {
         nov.hilo.push(msg('replica'));
         storage_guardar_novedad(nov);
-        storage_notificar_respuesta(nov, SESSION.usuario);
+        storage_notificar_respuesta(nov, SESSION.usuario, 'replica');
     }
-    if (accion === 'resolver' && puede_resolver(nov)) {
+    if (accion === 'resolver' && puede_resolver(nov) && !['resuelta', 'reporte'].includes(nov.estado)) {
         if (mensaje) nov.hilo.push(msg('cierre'));
         nov.estado = 'resuelta';
         nov.resuelto_por = SESSION.usuario;
@@ -56,7 +57,7 @@ function detalle_html(novedad, parcial, nuevo) {
 
     // Cabecera de la novedad
     o += '<div class="card"><div class="dn-x2"><div><h2 class="dn-x3">' + h(String(novedad.tipo_novedad).replace(/_/g, ' ')) + '</h2><div class="dn-x4">' +
-        '<span class="badge badge--' + novedad.estado + '">' + h(ucfirst(String(novedad.estado).replace(/_/g, ' '))) + '</span>' +
+        '<span class="badge badge--' + h(novedad.estado) + '">' + h(ucfirst(String(novedad.estado).replace(/_/g, ' '))) + '</span>' +
         '<span class="badge badge--reporte">' + h(novedad_tipologias(novedad).join(' · ')) + '</span>' +
         (novedad.tipo_operacion || []).map(op => '<span class="badge badge--en_gestion">' + tipos_operacion_etiqueta([op], true) + '</span>').join('') +
         '</div></div><div class="dn-x5"><div><strong>' + h(novedad.id) + '</strong></div><div>' + h(novedad.organizacion) + (novedad.sede_nombre ? ' · ' + h(novedad.sede_nombre) : '') + ' · ' + texto_visible(novedad.tipo_actor_reportante) + '</div>' +

@@ -869,7 +869,7 @@ function storage_notificar_respondentes(novedad) {
             if (notificar_torre && u.perfil === 'torre_control') uids.push(uname);
         });
     }
-    uids = array_unique(uids.filter(Boolean));
+    uids = array_unique(uids.filter(Boolean)).filter(u => u !== novedad.usuario_reportante);   // quien reporta no se avisa a sí mismo
     uids.forEach(uid => {
         if (!notifs[uid]) notifs[uid] = [];
         if (notifs[uid].some(n => n.novedad_id === novedad.id)) return;   // evitar duplicado para la misma novedad
@@ -892,9 +892,11 @@ function storage_notificar_respuesta(novedad, autor_uid, evento) {
         if (u) uids.push(u);
     });
     if (novedad.usuario_reportante) uids.push(novedad.usuario_reportante);
+    const tcfg = (db_leer('novedades_custom') || {})[novedad.tipo_novedad] || {};
+    const avisa_admin = tcfg.notificar_admin ?? true, avisa_torre = tcfg.notificar_torre ?? true;   // se respeta lo que dice el tipo de novedad
     Object.entries(usuarios_todos()).forEach(([uname, u]) => {
         if (!(u.activo ?? true)) return;
-        if (u.perfil === 'administrador' || u.perfil === 'torre_control') uids.push(uname);
+        if ((u.perfil === 'administrador' && avisa_admin) || (u.perfil === 'torre_control' && avisa_torre)) uids.push(uname);
     });
     uids = array_unique(uids.filter(Boolean));
     uids.forEach(uid => {
@@ -971,7 +973,8 @@ function storage_nuevo_id() {
         return 'NOV-' + date('Ymd') + '-' + str_pad_left(Math.floor(Math.random() * 900) + 100, 3, '0');
     }
     const todas = storage_leer_novedades();
-    let num = Object.keys(todas).length + 1, id;
+    const prefijo = 'NOV-' + date('Ymd') + '-';
+    let num = Object.keys(todas).filter(k => k.indexOf(prefijo) === 0).length + 1, id;
     do { id = 'NOV-' + date('Ymd') + '-' + str_pad_left(num, 3, '0'); num++; } while (todas[id]);
     return id;
 }
@@ -997,11 +1000,11 @@ function novedad_usuarios_etiquetados(n) {
 function novedad_visible_para(n, perfil, usuario, actor) {
     // Sedes: quien solo tiene algunas sedes de su organización no ve las novedades de las demás sedes de esa organización
     const rs = sedes_restriccion(usuario);
-    if (rs && n.organizacion === rs.org && n.sede && !rs.codigos.includes(n.sede)) return false;
     if (permisos_tiene(perfil, 'ver_todas')) return true;
-    if ((n.usuario_reportante || '') === usuario) return true;
+    if ((n.usuario_reportante || '') === usuario) return true;   // lo que reportó, siempre
+    if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;   // y donde lo etiquetaron por nombre
+    if (rs && n.organizacion === rs.org && n.sede && !rs.codigos.includes(n.sede)) return false;   // otras sedes de su organización: no
     if (novedad_de_su_organizacion(n, usuario)) return true;   // lo de su organización, en las sedes que tiene habilitadas
-    if (novedad_usuarios_etiquetados(n).includes(usuario)) return true;
     if (perfil === 'gestor' && !rs && (n.respondentes || []).includes(actor)) {   // con sedes restringidas solo ve lo de sus sedes y donde lo etiquetaron
         // Dirigida a mi tipo de actor: si la novedad trae destinatarios concretos, solo la ve quien es de una organización destinataria;
         // las novedades antiguas (sin destinatarios) siguen viéndose por tipo de actor.

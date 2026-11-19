@@ -7,6 +7,8 @@
     let _tickFecha = null;   // intervalo del reloj; se limpia en cada mount
 
     function guardas() { verificar_sesion(); exigir_capacidad('crear_novedades'); }
+    // Del grupo terrestre solo son obligatorios empresa, placa y conductor; el resto es opcional (aunque esté habilitado).
+    const TERRESTRE_OBLIGATORIOS = ['ott', 'placa', 'conductor'];
 
     /** Catálogo que PHP volcaba a JS (solo tipos activos que el actor puede reportar; admin/torre: todos). */
     function catalogo_para_sesion() {
@@ -494,6 +496,10 @@
             const ex = $('exp_id'); if (ex) ex.required = false;
             ['terrestre', 'aereo', 'tiempos'].forEach(g => activarPill(g, false));
             const rc = $('respondentes-container'); if (rc) rc.classList.add('hidden');
+            _destinatarios = []; actualizarUI_destinatarios();   // al cambiar de tipo no se arrastran destinatarios del anterior
+            // Lo escrito en los modales de grupo no pasa de un tipo a otro
+            raiz.querySelectorAll('#modal-terrestre input, #modal-aereo input').forEach(i => { i.value = ''; });
+            ['datos-terrestre-json', 'datos-aereo-json'].forEach(id => { const x = $(id); if (x) x.value = ''; });
             const sc = $('select-causal-container'); if (sc) sc.classList.add('hidden');
             const nt = $('nota-terrestre'); if (nt) nt.hidden = true;
             const bt = $('btn-terrestre'); if (bt) bt.classList.remove('requerido');
@@ -509,12 +515,12 @@
         }
         function cargarRespondentes(actoresResp, usuarios, etiq, usuariosEtiq) {
             const respCont = $('respondentes-container');
-            if (!actoresResp.length) { if (respCont) respCont.classList.add('hidden'); return; }
+            if (!actoresResp.length) { _destinatarios = []; actualizarUI_destinatarios(); if (respCont) respCont.classList.add('hidden'); return; }
             const op = raiz.querySelector('input[name="tipo_operacion"]:checked');
             const opv = op ? op.value : '';
             const opConocida = Object.keys(ACTORES_POR_OPERACION).some(k => ACTORES_POR_OPERACION[k].includes(opv));
             const filtrados = actoresResp.filter(a => { if (!opv || !opConocida) return true; return (ACTORES_POR_OPERACION[a] || []).includes(opv); });
-            if (!filtrados.length) { if (respCont) respCont.classList.add('hidden'); return; }
+            if (!filtrados.length) { _destinatarios = []; actualizarUI_destinatarios(); if (respCont) respCont.classList.add('hidden'); return; }
             // Etiquetar otro actor: actores "etiquetables" del tipo o, si no hay, todos los actores con usuarios activos
             const hayEtiq = !!(etiq && etiq.length);
             const usrEtiq = hayEtiq ? (usuariosEtiq || []) : USUARIOS_ACTIVOS;
@@ -654,6 +660,7 @@
         function cargarUsuariosRespondentes() {
             const selA = $('sel-actor-resp'), selU = $('sel-usuario-resp'), opt = selA.options[selA.selectedIndex];
             selU.innerHTML = '<option value="">Seleccione un usuario...</option>';
+            if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); }   // cambió el actor: el principal anterior ya no vale
             if (!opt || !opt.value) { selU.disabled = true; return; }
             const users = JSON.parse(opt.dataset.usuarios || '[]');
             if (!users.length) { selU.innerHTML = '<option value="">Sin usuarios para este actor</option>'; selU.disabled = true; return; }
@@ -661,7 +668,7 @@
         }
         function actualizarDestinatarios() {
             const selU = $('sel-usuario-resp'), selA = $('sel-actor-resp'), opt = selU.options[selU.selectedIndex];
-            if (!opt || !opt.value) return;
+            if (!opt || !opt.value) { if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); } return; }
             const dest = { usuario: opt.value, nombre: opt.dataset.nombre, tipo_actor: selA.value, organizacion: opt.dataset.org, correo: '', principal: true, externo: false };
             const idx = _destinatarios.findIndex(d => d.principal);
             if (idx >= 0) _destinatarios[idx] = dest; else _destinatarios.unshift(dest);
@@ -727,7 +734,33 @@
             $('sel-conductor-ott').textContent = empresa;
             wrap.hidden = sel.dataset.n === '0' || !gCond || gCond.disabled;
         }
+        function marcarObligatoriosTerrestre() {
+            const activo = terrestreExigido();
+            raiz.querySelectorAll('#modal-terrestre .campo-inline').forEach(w => {
+                const inp = w.querySelector('input[name]'), lb = w.querySelector('label');
+                if (!inp || !lb) return;
+                const marca = lb.querySelector('.req-mark'); if (marca) marca.remove();
+                if (activo && !inp.disabled && w.style.display !== 'none' && TERRESTRE_OBLIGATORIOS.includes(inp.name)) {
+                    const s = document.createElement('span'); s.className = 'req-mark'; s.textContent = ' *'; s.style.color = '#b91c1c'; lb.appendChild(s);
+                }
+            });
+        }
+        function avisoModal(nombre, texto, campos) {
+            const cuerpo = $('modal-' + nombre).querySelector('.modal-body'); if (!cuerpo) return;
+            let av = cuerpo.querySelector('.nn-modal-error');
+            if (!av) { av = document.createElement('div'); av.className = 'alert alert--error nn-modal-error'; av.setAttribute('role', 'alert'); cuerpo.insertBefore(av, cuerpo.firstChild); }
+            cuerpo.querySelectorAll('.nn-invalido').forEach(x => x.classList.remove('nn-invalido'));
+            av.hidden = !texto; av.textContent = texto || '';
+            (campos || []).forEach(c => c.classList.add('nn-invalido'));
+        }
+        function errorEnvio(texto) {
+            let av = $('nn-error-envio');
+            if (!av) { av = document.createElement('div'); av.id = 'nn-error-envio'; av.className = 'alert alert--error'; av.setAttribute('role', 'alert'); form.insertBefore(av, form.firstChild); }
+            av.hidden = !texto; av.textContent = texto || '';
+            if (texto && av.scrollIntoView) av.scrollIntoView({ block: 'center' });
+        }
         function evaluarTerrestre() {
+            marcarObligatoriosTerrestre();
             const m = terrestreMotivos(), activo = terrestreExigido();
             activarPill('terrestre', activo);
             const btn = $('btn-terrestre');
@@ -744,7 +777,7 @@
             raiz.querySelectorAll('#modal-terrestre .campo-inline').forEach(w => {
                 if (w.style.display === 'none') return;
                 const inp = w.querySelector('input[name]');
-                if (inp && !inp.disabled) out.push({ name: inp.name, label: (w.querySelector('label') || {}).textContent.trim() });
+                if (inp && !inp.disabled && TERRESTRE_OBLIGATORIOS.includes(inp.name)) out.push({ name: inp.name, label: (w.querySelector('label') || {}).textContent.replace(/\s*\*\s*$/, '').trim(), campo: inp });
             });
             return out;
         }
@@ -794,13 +827,14 @@
             const inputs = modal.querySelectorAll('input[name],select[name],textarea[name]');
             const datos = {};
             inputs.forEach(inp => {
-                if (!inp.name || !inp.value) return;
+                if (!inp.name || !inp.value || inp.disabled) return;
                 if (inp.name.slice(-2) === '[]') { const k = inp.name.slice(0, -2); (datos[k] = datos[k] || []).push(inp.value); }
                 else datos[inp.name] = inp.value;
             });
+            avisoModal(nombre, '', []);
             if (nombre === 'terrestre' && terrestreExigido()) {
-                const faltan = faltantesTerrestre(datos);
-                if (faltan.length) { alert('Estos datos terrestres son obligatorios: ' + faltan.join(', ') + '.'); return; }
+                const req = camposTerrestreRequeridos().filter(c => !datos[c.campo.name]);
+                if (req.length) { avisoModal(nombre, 'Faltan datos obligatorios: ' + req.map(c => c.label).join(', ') + '.', req.map(c => c.campo)); return; }
             }
             $('datos-' + nombre + '-json').value = JSON.stringify(datos);
             const btn = $('btn-' + nombre);
@@ -822,23 +856,42 @@
             this.dataset.elegido = c.usuario;
         });
         raiz.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrarModalGrupo(b.dataset.cerrar)));
+        document.addEventListener('keydown', function esc(e) {
+            if (!document.body.contains(form)) { document.removeEventListener('keydown', esc); return; }
+            if (e.key === 'Escape') ['terrestre', 'aereo', 'tiempos'].forEach(cerrarModalGrupo);
+        });
         raiz.querySelectorAll('[data-guardar]').forEach(b => b.addEventListener('click', () => guardarModalGrupo(b.dataset.guardar)));
 
         // Validación al enviar (los modales viven fuera del <form>)
         form.addEventListener('submit', e => {
+            if (form.dataset.enviando === '1') { e.preventDefault(); return; }   // doble clic: un solo envío
+            errorEnvio('');
             const falta = []; let primero = null;
             _infoGrupo.forEach(r => {
                 let d = {}; try { d = JSON.parse($('datos-' + r.grupo + '-json').value || '{}'); } catch (x) { /* vacío */ }
                 const v = d[r.campo] || d[r.campo + '[]'];
                 if (!v || (Array.isArray(v) && !v.length)) { falta.push(r.nombre); if (!primero) primero = r.grupo; }
             });
-            if (falta.length) { e.preventDefault(); alert('Falta informacion necesaria: ' + falta.join(', ') + '.'); abrirModalGrupo(primero); return; }
+            if (falta.length) { e.preventDefault(); errorEnvio('Falta información necesaria: ' + falta.join(', ') + '.'); abrirModalGrupo(primero); return; }
+            // «Dirigido a»: si el tipo exige respuesta y hay a quién dirigirla, debe haber un principal
+            const tipoSel = $('tipo_novedad').value, cat0 = CATALOGO[tipoSel] || {};
+            const hayActores = !$('respondentes-container').classList.contains('hidden');
+            if (tipoSel && hayActores && cat0.requiere_respuesta !== false && !_destinatarios.some(d => d.principal && !d.externo)) {
+                e.preventDefault(); errorEnvio('Elige a quién va dirigida la novedad (en «Dirigido a»: el actor y el usuario).'); return;
+            }
             if (terrestreExigido()) {
                 let dt = {}; try { dt = JSON.parse($('datos-terrestre-json').value || '{}'); } catch (x) { /* vacío */ }
                 const ft = faltantesTerrestre(dt);
-                if (ft.length) { e.preventDefault(); alert('Faltan datos terrestres obligatorios: ' + ft.join(', ') + '.'); abrirModalGrupo('terrestre'); }
+                if (ft.length) {
+                    e.preventDefault();
+                    errorEnvio('Faltan datos terrestres obligatorios: ' + ft.join(', ') + '. Ábrelos en «Datos terrestres».');
+                    abrirModalGrupo('terrestre');
+                    const req = camposTerrestreRequeridos().filter(c => !dt[c.campo.name]);
+                    avisoModal('terrestre', 'Faltan datos obligatorios: ' + ft.join(', ') + '.', req.map(c => c.campo));
+                }
             }
-            if (!e.defaultPrevented) {   // recuerda el respondente elegido para proponerlo la próxima vez con este tipo de novedad
+            if (!e.defaultPrevented) {
+                form.dataset.enviando = '1';   // recuerda el respondente elegido para proponerlo la próxima vez con este tipo de novedad
                 const pr = _destinatarios.find(d => d.principal && !d.externo);
                 if (pr) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, pr.usuario);
             }
@@ -888,6 +941,8 @@
         const op = T(P.tipo_operacion);
         const claves_op_activas = tipos_op_activos.map(t => t.clave);
         if (op && claves_op_activas.includes(op)) ops.push(op);   // solo tipos de operación activos
+        if (!ops.length) return { render: true, error_info: 'Elige el tipo de operación.' };
+        if (T(P.descripcion) === '') return { render: true, error_info: 'Describe el evento: la descripción es obligatoria.' };
 
         const datos = { Descripcion: T(P.descripcion) };
         [['Eje', cat.eje || ''], ['Tipo', cat.tipo_cls || ''], ['Subtipo', cat.subtipo || ''], ['Nombre', tipo.split('_').join(' ')]].forEach(([k, v]) => {
@@ -935,7 +990,7 @@
             }
             if (hay_ott) {
                 const etq = { ott: 'OTT / Transportador', placa: 'Placa', conductor: 'Conductor', auxiliar: 'Auxiliar', cedula: 'Cédula', ota: 'OTA', uc: 'UC', eai: 'EAI' };
-                const req = (cat.campos_grupo && cat.campos_grupo.terrestre) || Object.keys(etq);
+                const req = ((cat.campos_grupo && cat.campos_grupo.terrestre) || Object.keys(etq)).filter(k => TERRESTRE_OBLIGATORIOS.includes(k));
                 req.forEach(k => {
                     if (!Object.prototype.hasOwnProperty.call(etq, k)) return;
                     const v = P[k] === undefined ? '' : P[k];
@@ -964,6 +1019,12 @@
             const err_adj = be_validar_adjuntos(archivos);
             if (err_adj) return { render: true, error_info: err_adj };
         }
+        // Si el tipo exige respuesta y hay usuarios a quienes dirigirla, debe haber un destinatario principal (se revalida aquí)
+        if (cat.requiere_respuesta !== false && actores_resp.length && enrutamiento_obtener_usuarios_ids(actores_resp).length) {
+            let dp; try { dp = JSON.parse(T(P.destinatarios_json ?? '[]')); } catch (e) { dp = []; }
+            const hayPrincipal = (Array.isArray(dp) ? dp : []).some(d => d && typeof d === 'object' && !empty_(d.principal) && !d.externo && usuarios_obtener(T(d.usuario)));
+            if (!hayPrincipal) return { render: true, error_info: 'Elige a quién va dirigida la novedad (Dirigido a).' };
+        }
         const nuevo_id = storage_nuevo_id();
         const adjuntos_pares = archivos.map(f => ({ descriptor: be_descriptor_adjunto(nuevo_id, f), file: f }));
 
@@ -972,7 +1033,7 @@
         if (destinatarios === null || destinatarios === undefined) destinatarios = [];
         const dl = Array.isArray(destinatarios) ? destinatarios : Object.values(destinatarios || {});
         const usuarios_resp = array_unique(dl.map(d => {
-            if (d && typeof d === 'object') return T(d.usuario);
+            if (d && typeof d === 'object') return (d.externo || /^ext_/.test(T(d.usuario))) ? '' : T(d.usuario);   // los correos externos no son usuarios a notificar
             if (typeof d === 'string') return d.trim();
             return '';
         }).filter(x => x !== '' && x !== '0'));
@@ -1013,7 +1074,7 @@
             fecha_resolucion: null,
         };
 
-        storage_guardar_novedad(nueva);
+        if (storage_guardar_novedad(nueva) === false) return { render: true, error_info: 'No se pudo guardar la novedad en este navegador (almacenamiento lleno o bloqueado). No se creó.' };
         if (adjuntos_pares.length) be_subir_adjuntos(nuevo_id, adjuntos_pares);   // después de guardar: Storage exige que la novedad exista
         // Siempre notificar — storage_notificar_respondentes agrega admin/torre aunque usuarios_resp esté vacío
         storage_notificar_respondentes(nueva);

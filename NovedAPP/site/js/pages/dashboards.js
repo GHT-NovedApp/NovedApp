@@ -29,7 +29,7 @@ function dash_stats(lista) {
 }
 // ══ Indicadores propios: lo que reporto, lo que me reportan, tiempos de respuesta y novedades sin respuesta ══════════════
 function ind_dias() { try { const v = parseInt(window.localStorage.getItem('novedapp.ind_dias'), 10); return [1, 2, 3, 5, 7].includes(v) ? v : 3; } catch (e) { return 3; } }
-function ind_ms(f) { const t = new Date(String(f).replace(' ', 'T')).getTime(); return isNaN(t) ? null : t; }
+function ind_ms(f) { const s = strtotime(String(f)); return s === false ? null : s * 1000; }   // las fechas se guardan en hora de Bogotá
 function ind_duracion(min) {
     if (min === null || !isFinite(min)) return '—';
     if (min < 60) return Math.max(1, Math.round(min)) + ' min';
@@ -41,7 +41,7 @@ function ind_promedio(v) { return v.length ? v.reduce((a, b) => a + b, 0) / v.le
 function ind_minutos_a_respuesta(n, autor) {
     const r = (n.hilo || []).find(x => x.tipo === 'respuesta' && (!autor || x.autor === autor));
     const a = ind_ms(n.fecha_creacion), b = r ? ind_ms(r.fecha) : null;
-    return a !== null && b !== null && b >= a ? (b - a) / 60000 : null;
+    return a !== null && b !== null && b >= a - 59999 ? Math.max(0, b - a) / 60000 : null;   // el hilo guarda minutos y la creación segundos
 }
 /** ¿La novedad es mía? Quien ve todo (admin, torre): la que reportó él. El resto: la que reportó su organización en sus sedes. */
 function ind_es_mia(n) {
@@ -65,8 +65,8 @@ function dash_pasa_rol(n, rol, dias) {
     if (!rol || !IND_ROLES[rol]) return true;
     const mia = ind_es_mia(n);
     if (rol === 'reporto') return mia;
-    if (rol === 'dirigidas') return !mia && ind_rol_dest(n) === 'principal';
-    if (rol === 'copia') return !mia && ind_rol_dest(n) === 'copia';
+    if (rol === 'dirigidas') return n.usuario_reportante !== SESSION.usuario && ind_rol_dest(n) === 'principal';
+    if (rol === 'copia') return n.usuario_reportante !== SESSION.usuario && ind_rol_dest(n) === 'copia';
     return ind_sin_respuesta(n, parseInt(dias, 10) || ind_dias());
 }
 /** Campos ocultos para que buscar o filtrar no pierda el indicador elegido. */
@@ -79,7 +79,8 @@ function dash_indicadores(lista) {
     const esMia = ind_es_mia;
     const rol = ind_rol_dest;
     const resumen = l => ({ total: l.length, activas: l.filter(n => ['abierta', 'en_gestion'].includes(n.estado)).length, resueltas: l.filter(n => n.estado === 'resuelta').length });
-    const reporto = lista.filter(esMia), dirigidas = lista.filter(n => !esMia(n) && rol(n) === 'principal'), copia = lista.filter(n => !esMia(n) && rol(n) === 'copia');
+    const yoRep = n => n.usuario_reportante === yo;
+    const reporto = lista.filter(esMia), dirigidas = lista.filter(n => !yoRep(n) && rol(n) === 'principal'), copia = lista.filter(n => !yoRep(n) && rol(n) === 'copia');
     const meResponden = ind_promedio(reporto.map(n => ind_minutos_a_respuesta(n)).filter(v => v !== null));
     const respondo = ind_promedio(dirigidas.map(n => ind_minutos_a_respuesta(n, yo)).filter(v => v !== null));
     const sinResp = lista.filter(n => ind_sin_respuesta(n, dias)).sort((a, b) => ind_ms(a.fecha_creacion) - ind_ms(b.fecha_creacion));
@@ -411,7 +412,7 @@ function dash_simple(ctx, cfg) {
         '<div class="dr-x3"><span class="dr-x4">Filtrar por:</span>' + dash_checks_estado(f_estados) + '</div></form>';
     o += '<div class="table-wrap">';
     if (!filtradas.length) {
-        const hay = f_estado || f_search;
+        const hay = (f_estado && f_estado !== 'activas') || f_search || f_estados.length;
         o += '<div class="no-results"><span class="no-results-icon">' + (hay ? '&#128269;' : cfg.iconoVacio) + '</span> ' +
             (hay ? cfg.sinResultados : cfg.vacio) + '</div>';
     } else {
