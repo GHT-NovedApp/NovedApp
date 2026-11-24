@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 1.3 | Phase: Specify | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Specify | Updated: 2026-11-24 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
   v1.0 - Especificación "as-built" reconstruida leyendo el código v1 (PHP + JSON) y alineada con el
@@ -7,6 +7,11 @@
          listado completo de actores al etiquetar, metas de éxito, catálogo de causas (vía plantilla).
   v1.2 - Resueltas CL-001 (cuentas propias), CL-002 (adjuntos en Azure Blob) y CL-003 (envío de correo diferido).
   v1.3 - Política de contraseñas, límites de adjuntos y envío de correo se tratan como parámetros de configuración definidos en la migración (no como decisiones abiertas).
+  v2.0 - Funcionalidad construida en el prototipo (sitio estático). Nuevas historias US-014…US-018 (identidad ERC y login por sigla, sedes, catálogo de 434 tipos,
+         conductores y cédula, indicadores personales). US-002 con obligatorios terrestres mínimos. FR-053 con visibilidad por sedes.
+         Brechas, supuestos, alcance y bitácora actualizados. Sin cambios de intención en US-001…US-013 salvo los marcados «v2.0».
+  v2.1 - Alojamiento de vuelta en Azure (App Service Web Site + Web API, Azure SQL, Blob, Communication Services), como en la v1.3 y en
+         NovedApp_Infraestructura_Azure.docx. Código en JavaScript (front y Web API en Node.js); sin PHP. Supabase queda solo como prototipo.
 -->
 
 # Especificación Funcional: NovedApp — Gestión de Novedades Operativas
@@ -17,9 +22,9 @@
 |-------|-------|
 | Funcionalidad | Sistema de gestión de novedades operativas y eventos de riesgo |
 | Número | 001 |
-| Fecha | 2026-10-21 |
-| Autor | Reconstruido del proyecto existente + indicaciones del PO |
-| Estado | **Borrador para revisión** |
+| Fecha | 2026-11-24 |
+| Autor | Reconstruido del proyecto + indicaciones del PO y de ERC |
+| Estado | **Vigente (v2.1) — alojamiento en Azure; funcionalidad según el prototipo en JavaScript** |
 
 ### Planteamiento del problema
 En la cadena de exportación e importación (fincas, centros de distribución, agencias de carga, transportadores,
@@ -62,6 +67,7 @@ organizaciones.
 - Dado un usuario sin el permiso requerido, cuando intenta abrir una pantalla restringida, entonces es redirigido.
 - Los cambios de permisos o de estado se aplican en la siguiente petición, sin esperar a que cierre sesión.
 - Las reglas de contraseña (largo, complejidad, caducidad, intentos, bloqueo, recuperación) son un **parámetro de configuración** que se fija en la migración; la aplicación las lee de la configuración y no las tiene fijas.
+- *(v2.0)* Los usuarios de ERC (`SIGLA-nombre`) y las cuentas propias (admin, torre, demostración) inician sesión por la misma pantalla; ver US-014.
 
 **Prueba independiente:** inactivar un usuario conectado y verificar que su siguiente clic lo envía al login.
 **Prioridad:** Must Have
@@ -79,8 +85,10 @@ datos del evento y destinatarios, **para** que quien debe actuar la reciba con l
 - Dado un tipo con **información necesaria**, cuando intento guardar sin completarla, entonces el sistema lo impide
   y me indica qué falta.
 - Dado un tipo con el **grupo Terrestre** habilitado, cuando al menos un usuario de "Dirigido a" (principal o
-  etiquetado) es de actor **OTT u OTT_TERCEROS**, entonces los datos terrestres parametrizados se habilitan y son
-  **obligatorios**; en cualquier otro caso no se piden. *(Quien reporta no influye en esta regla.)*
+  etiquetado) es de actor **OTT u OTT_TERCEROS**, entonces los datos terrestres parametrizados se habilitan. *(v2.0)* Son **obligatorios solo empresa (OTT), placa y conductor**; el resto es opcional aunque el tipo lo tenga habilitado. En cualquier otro caso no se piden. *(Quien reporta no influye en esta regla.)*
+- *(v2.0)* Los errores se muestran **en línea** (sin ventanas del navegador): el modal de datos terrestres marca en rojo lo que falta y no se cierra hasta completarlo; con Esc se cierra. Guardar con doble clic crea **una sola** novedad.
+- *(v2.0)* Si la organización de quien reporta tiene sedes, la **sede** es obligatoria y se guarda con la novedad.
+- *(v2.0)* El **usuario principal** es obligatorio cuando el tipo exige respuesta y hay usuarios a quienes dirigirla; al cambiar de tipo o de actor se limpian los destinatarios anteriores.
 - Dado un tipo con grupos Aéreo o Tiempos, entonces se habilitan sus campos parametrizados.
 - Dado que elijo **Actor responsable** y **Usuario principal** (obligatorios), cuando pulso "Etiquetar otro actor",
   entonces puedo agregar usuarios y correos externos. Si el tipo define actores **etiquetables** se ofrecen esos; si no define
@@ -121,7 +129,7 @@ datos del evento y destinatarios, **para** que quien debe actuar la reciba con l
 
 **Criterios de aceptación**
 - Administrador y torre ven **todas** las novedades; el gestor ve las dirigidas a su actor o a él y las que reportó;
-  el reportante ve las que reportó.
+  el reportante ve las que reportó. *(v2.0)* Además cada usuario ve lo de **su organización limitado a las sedes que tiene habilitadas** (reportante y gestor); los KPIs, listas e indicadores del tablero reflejan exactamente esas sedes.
 - Los indicadores (Abiertas, En gestión, Reportes, Resueltas, Total) **son clicables** y filtran la lista.
 - Al entrar se muestran las **Activas** (abiertas + en gestión); puedo combinar estados a la vez.
 - El panel del administrador permite buscar por ID, novedad u organización; filtrar por actor, tipología,
@@ -195,7 +203,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 **Prueba independiente:** exportar con un reportante y verificar que el archivo solo contiene sus novedades.
 **Prioridad:** Should Have
 
-### US-013: Adjuntar evidencia — *Pendiente (decidida)*
+### US-013: Adjuntar evidencia — *Pendiente en Azure (T-070): Azure Blob privado con URL SAS de vida corta; el prototipo ya lo hace con Storage de Supabase y en modo local solo guarda el nombre (P-08)*
 **Como** reportante, **quiero** adjuntar fotos y documentos a la novedad, **para** respaldar el reporte.
 
 **Criterios de aceptación**
@@ -206,6 +214,46 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 
 **Parámetros configurables (se fijan en la migración):** tipos de archivo permitidos, tamaño máximo, cantidad por mensaje y retención. *Valores de referencia para el arranque:* imágenes (JPG, PNG), PDF, Excel y Word —los que ya admite el formulario—, 10 MB por archivo y 5 por mensaje, conservados mientras exista la novedad.
 **Estado:** el control existe en la pantalla, pero el archivo no se almacena.
+**Prioridad:** Should Have
+
+### US-014: Ingresar con usuarios de ERC y filtro por sigla — *Implementada en el prototipo; validación en el Web API pendiente (T-026)* — v2.0
+**Como** usuario de ERC, **quiero** entrar con mi usuario `SIGLA-nombre`, **para** que el sistema sepa a qué empresa y sedes pertenezco.
+
+**Criterios de aceptación**
+- La **sigla** (parte del usuario antes del primer guion) es el **primer filtro del login** y define la organización; puede ser la sigla de una empresa o de una de sus sedes.
+- Los usuarios de ERC entran con perfil automático (reportan y gestionan); `rol = TDC` es torre de control; no se crean administradores desde ERC; los conductores entran como Reportante y se gestionan en la sección «Conductores».
+- Las cuentas propias de NovedApp (admin, torre, demostración) **no llevan sigla** y no pasan por el filtro.
+- El **nodo** de ERC no se usa en NovedApp.
+- Las contraseñas de ERC se guardan solo como hash con sal en un archivo local (`erc.local.js`) que no se sube a git; en Azure el login lo valida el Web API (Node.js) contra ERC con un token de solo lectura guardado en Key Vault, con error genérico.
+
+**Prioridad:** Must Have
+
+### US-015: Organizaciones con varias sedes y sedes por usuario — *Implementada en el prototipo* — v2.0
+**Como** administrador, **quiero** definir las sedes de cada organización y las sedes que ve cada usuario, **para** que cada persona vea solo su alcance.
+
+**Criterios de aceptación**
+- Una organización tiene sigla y una o más sedes (código, nombre, activa), cargadas desde `sedes-empresas.csv` (36 empresas, 75 sedes) y editables en Fincas y Organizaciones; códigos y siglas únicos entre organizaciones.
+- Renombrar una organización actualiza sus usuarios y novedades.
+- En Parametrización → Usuarios, «Sedes con acceso» (marcar/quitar todas, contador). **Vacío = todas las sedes, incluso futuras.**
+- Un filtro múltiple por organización aparece al elegir el tipo de actor.
+- Un usuario con sedes restringidas ve de su organización solo esas sedes; lo que reportó o donde lo etiquetaron lo ve siempre.
+
+**Prioridad:** Must Have
+
+### US-016: Catálogo real de tipos de novedad — *Implementada en el prototipo; carga a Azure SQL en T-014* — v2.0
+**Como** administrador, **quiero** los tipos de novedad reales de `CAPTURA NOVEDADES V6.19`, **para** operar con la tipificación vigente.
+
+**Criterios de aceptación:** 434 tipos generados por `tools/catalogo/generar_catalogo.py` (hoja de tipificación; la columna L «P» es la tipología); cada tipo con sus actores, causales, grupos y campos tomados de «datos necesarios»; los generados llevan `creado_por = «catalogo V6.19»` y se reemplazan al regenerar; editar un tipo en Parametrización lo marca como propio.
+**Prioridad:** Must Have
+
+### US-017: Conductores y cédula — *Implementada* — v2.0
+**Como** administrador, **quiero** editar la cédula de usuarios y conductores, **para** que aparezca en los datos terrestres.
+**Criterios de aceptación:** campo editable en Parametrización → Usuarios y Conductores; al etiquetar una OTT en «Dirigido a» se ofrece la lista de sus conductores de ERC (enlazados por sigla) y se rellenan conductor y cédula. Las cédulas no se muestran ni registran fuera de lo necesario.
+**Prioridad:** Should Have
+
+### US-018: Indicadores personales — *Implementada* — v2.0
+**Como** usuario, **quiero** un panel «Mis indicadores», **para** saber qué reporto, qué me reportan y qué está sin respuesta.
+**Criterios de aceptación:** reporto / me reportan / en copia; tiempo promedio de respuesta (hora de Bogotá); novedades sin respuesta después de X días; cada indicador lleva a su lista; respeta las sedes habilitadas.
 **Prioridad:** Should Have
 
 > **Envío de correo — diferido.** "Enviar copia por correo" y el aviso a correos externos de "Dirigido a" se incorporarán **más adelante**, cuando se conecte una API para esa función (decisión del PO, CL-003). No forman parte del alcance actual.
@@ -257,8 +305,14 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 - **FR-046:** Toda acción destructiva DEBE pedir confirmación que nombre el objeto y la consecuencia. *(Implementado)*
 - **FR-047:** Toda acción de Parametrización DEBE mostrar un aviso de éxito o de error entendible. *(Implementado)*
 - **FR-048:** Los cambios de Parametrización DEBERÍAN quedar auditados (quién, qué, cuándo). *(Pendiente)*
-- **FR-052:** Las capacidades de cada permiso del sistema DEBEN ser editables desde Parametrización → Permisos: pestañas del menú (tablero, «+ Nueva Novedad»), acciones sobre novedades (ver todas, reportar cualquier tipo, responder, responder cualquiera, cambiar estado) y acceso por sección de Parametrización con nivel «sin acceso / solo ver / ver y editar». La pestaña Parametrización se muestra si hay acceso a al menos una sección. Los valores por defecto equivalen al comportamiento original. Administrador conserva siempre el tablero y «Usuarios» y «Permisos» con edición; quien no es administrador solo edita Gestor y Reportante y no otorga más de lo que su permiso tiene. La marca por cuenta de Torre de Control se conserva como modo «Según cuenta». El servidor rechaza los envíos en secciones de solo lectura. *(Implementado; `storage/permisos.json` → tabla `PermisoCapacidad` en Azure SQL)*
-- **FR-053:** El acceso a una novedad (tablero, exportación y detalle, incluido el panel lateral) DEBE seguir una única regla: permiso con «Ver todas las novedades»; quien la reportó; cualquier usuario etiquetado por nombre (solo él, no todo su actor); y, para el gestor, las dirigidas a su actor. Quien no cumple la regla recibe la misma respuesta que ante una novedad inexistente. *(Implementado)*
+- **FR-052:** Las capacidades de cada permiso del sistema DEBEN ser editables desde Parametrización → Permisos: pestañas del menú (tablero, «+ Nueva Novedad»), acciones sobre novedades (ver todas, reportar cualquier tipo, responder, responder cualquiera, cambiar estado) y acceso por sección de Parametrización con nivel «sin acceso / solo ver / ver y editar». La pestaña Parametrización se muestra si hay acceso a al menos una sección. Los valores por defecto equivalen al comportamiento original. Administrador conserva siempre el tablero y «Usuarios» y «Permisos» con edición; quien no es administrador solo edita Gestor y Reportante y no otorga más de lo que su permiso tiene. La marca por cuenta de Torre de Control se conserva como modo «Según cuenta». El servidor rechaza los envíos en secciones de solo lectura. *(Implementado en el prototipo; en Azure vive en la tabla `PermisoCapacidad` de Azure SQL)*
+- **FR-053:** El acceso a una novedad (tablero, exportación y detalle, incluido el panel lateral) DEBE seguir una única regla: permiso con «Ver todas las novedades»; quien la reportó; cualquier usuario etiquetado por nombre (solo él, no todo su actor); el alcance de su **organización limitado a las sedes habilitadas del usuario** (vacío = todas); y, para el gestor, las dirigidas a su actor **solo si no tiene sedes restringidas** y la novedad no va dirigida a otra organización. La restricción de sedes bloquea las de otras sedes de su organización, pero no lo que reportó ni donde lo etiquetaron. Quien no cumple la regla recibe la misma respuesta que ante una novedad inexistente. *(Implementado en el cliente; en Azure el Web API la aplica en cada consulta: T-057)*
+- **FR-054 (v2.0):** El login DEBE filtrar por sigla (empresa o sede) y registrar la sigla en la sesión; las cuentas sin sigla no se filtran. *(Implementado en el prototipo; en Azure lo valida el Web API)*
+- **FR-055 (v2.0):** Una organización DEBE poder tener varias sedes con código único y estado; la sigla es única entre organizaciones. *(Implementado)*
+- **FR-056 (v2.0):** Cada usuario DEBE poder tener un subconjunto de sedes de su organización; vacío = todas. Solo cuentan las sedes activas al comparar con «todas». *(Implementado)*
+- **FR-057 (v2.0):** Los datos terrestres obligatorios son únicamente **empresa (OTT), placa y conductor**; el resto es opcional. *(Implementado)*
+- **FR-058 (v2.0):** Las transiciones de estado DEBEN validarse: no se responde ni se resuelve una novedad ya resuelta; la réplica se registra como réplica; quien reporta no se notifica a sí mismo; administrador y torre reciben aviso solo si el tipo lo indica. *(Implementado)*
+- **FR-059 (v2.0):** Los indicadores de tiempo DEBEN calcularse en hora de Bogotá, tolerando respuestas en el mismo minuto. *(Implementado)*
 
 ### Notificaciones
 - **FR-050:** DEBE mostrar contador de no leídas y permitir gestionar cada aviso. *(Implementado)*
@@ -276,7 +330,8 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 ## Resumen de Entidades
 
 - **Usuario:** persona con acceso; tiene nombre, usuario, cargo (rol en la empresa), actor, organización, permiso del sistema, estado y —si es torre— si puede parametrizar.
-- **Organización (finca):** entidad que pertenece a un **tipo de actor** (EAI, CEDI, AdC, OTT…), con ubicación y estado.
+- **Organización (finca):** entidad que pertenece a un **tipo de actor** (EAI, CEDI, AdC, OTT…), con estado, **sigla** y una o más **sedes** (v2.0).
+- **Sede:** unidad de una organización (código, nombre, activa) que limita la visibilidad de los usuarios (v2.0).
 - **Tipo de actor:** categoría de participante en la cadena; determina quién reporta, responde o es etiquetado.
 - **Tipo de operación:** modalidad de la operación (Exportación, Importación, MVCS…).
 - **Tipología:** agrupación de tipos de novedad (Operativa, Seguridad, SST…).
@@ -311,22 +366,22 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 - Es una herramienta **interna** de GHT y sus socios operativos; el uso es diario.
 - Los tipos de actor son un conjunto relativamente estable (21 hoy); las organizaciones (más de 1 000) cambian con más frecuencia.
 - Una novedad pertenece a un tipo de operación, y su tipo pertenece a una sola tipología.
-- El catálogo heredado de 471 tipos del CSV original **no** se ofrece hoy en el formulario. Su información (y la del resto de datos maestros) se entregará en la **plantilla de carga masiva** antes de las pruebas funcionales (`docs/plantillas/`); no se migra desde el código.
-- Usuarios, organizaciones, catálogos y tipos de novedad llegan por la **plantilla de carga masiva**; los datos de `data/` y `storage/` sirven de referencia y de datos de prueba.
-- La autenticación usa **cuentas propias** de NovedApp (usuario y contraseña con hash); no hay SSO por ahora.
+- *(v2.0)* El catálogo operativo es el de **434 tipos** generado desde `CAPTURA NOVEDADES V6.19.xlsm` (455 filas de tipificación). La plantilla de carga masiva v1.1 queda como alternativa; hoy catálogo y sedes se generan con `tools/`.
+- *(v2.0)* Los usuarios vienen de **ERC** (469 usuarios en el JSON de origen) y las sedes de `sedes-empresas.csv`; se cargan a Azure SQL con los cargadores de `tools/` (T-014, T-015).
+- *(v2.0)* La autenticación usa usuarios de ERC (sigla en el nombre) y **cuentas propias** de NovedApp (admin, torre, demostración); no hay SSO por ahora.
 
 ### Dependencias
-- Azure SQL Database para guardar las cuentas propias de los usuarios (CL-001).
-- *(Diferido)* Una API de envío de correo, cuando se incorpore esa función (CL-003).
-- Azure Blob Storage para los adjuntos (CL-002).
+- Azure App Service (Web Site y Web API en Node.js), Azure SQL Database (repositorio y cuentas propias), Azure Blob Storage (adjuntos), Key Vault y Application Insights.
+- ERC: JSON de usuarios (local) y, después, token de solo lectura de su base (Jorge Murcia).
+- *(Diferido hasta que el PO lo active)* Azure Communication Services Email con dominio propio (SPF, DKIM, DMARC); falta definir quién configura el DNS (D-010).
 
 ---
 
 ## Límites del Alcance
 
 ### Dentro del alcance (versión actual y migración)
-- Todo lo descrito en US-001 a US-012, y la implementación de US-013 (adjuntos).
-- Migración a la plataforma objetivo (Azure App Service para Web Site y Web API; Azure SQL Database como repositorio).
+- Todo lo descrito en US-001 a US-018.
+- Migración a Azure (plan v2.1): Web Site y Web API en App Service, Azure SQL con sedes/sigla/cédula, carga del catálogo y las sedes, y login con ERC en el Web API.
 
 ### Fuera del alcance
 - Aplicación móvil nativa.
@@ -349,11 +404,15 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 | G-1 | Adjuntos: el campo de archivo existe pero no se guarda | Se pierde la evidencia | US-013 |
 | G-2 | "Copia por correo": no se envía | Expectativa no cumplida | US-013 |
 | ~~G-3~~ | ~~Exportación leía datos de ejemplo~~ | **Resuelta**: exporta las novedades reales según la visibilidad del usuario | US-012 |
-| G-4 | Contraseñas sembradas en texto plano y contraseña demo visible en el login | Riesgo de seguridad | Constitución VII |
-| G-5 | Persistencia en archivos JSON sin transacciones; escritura concurrente puede perder datos | Integridad | Plan (Azure SQL) |
-| G-6 | El listado mezcla 12 novedades de ejemplo con las reales (`novedades_ejemplo.php`) | Datos de demostración en producción | Plan (migración) |
-| G-7 | Sin auditoría de cambios | Sin trazabilidad administrativa | FR-048 |
-| G-8 | Sin pruebas automatizadas | Riesgo de regresión | Constitución III |
+| G-4 | Credenciales de demostración en el código publicado (`LOGIN_FILAS`, admin/admin123) y contraseñas de ERC en texto plano en el JSON de origen | Riesgo de seguridad | T-015, T-090 |
+| ~~G-5~~ | ~~Persistencia en JSON sin transacciones~~ | **Se resuelve** al pasar a Azure SQL con transacciones (T-012); el prototipo sigue en localStorage | Plan |
+| ~~G-6~~ | ~~Novedades de ejemplo mezcladas~~ | **Resuelta**: no se migran | Plan |
+| G-7 | Sin auditoría de cambios | Sin trazabilidad administrativa | FR-048, T-075 |
+| G-8 | Sin pruebas automatizadas | Riesgo de regresión | Constitución III, T-007, T-087 |
+| G-9 | La visibilidad por sedes solo existe en el cliente; en Azure debe aplicarla el Web API y el esquema necesita sigla, sedes y cédula | Visibilidad incorrecta en servidor | T-010, T-057 |
+| G-10 | Panel lateral no refresca KPIs; alerta de respuesta ignora autor; sin avisos a compañeros de organización | UX / avisos incompletos | P-01…P-03 |
+| G-11 | Causal nunca obligatoria; adjuntos se descartan en modo local; Cancelar sin confirmación | Calidad de datos | P-05, P-08, P-06 |
+| G-12 | 28 organizaciones «(por asignar)» y 45 usuarios con siglas fuera del CSV; `FF-BQ` con guion | Usuarios sin sede | T-018 |
 
 ---
 
@@ -391,5 +450,16 @@ Mientras no se fijen, la aplicación usa los **valores de referencia** de este d
 | 12 | CL-001 · ¿Cómo inician sesión los usuarios? | **Solo cuentas propias** de NovedApp | 2026-10-21 | US-001, US-010, constitución Art. VII, plantilla (hoja Usuario) |
 | 13 | CL-002 · ¿Se implementan los adjuntos? | **Sí**, guardados en Azure Blob Storage | 2026-10-21 | US-013, FR-018, plan D-003 |
 | 14 | CL-003 · ¿Qué se hace con "enviar copia por correo" y los correos externos? | **Se incorpora más adelante**, cuando se conecte una API para esa función | 2026-10-21 | Alcance, US-013 (nota) |
-| 15 | D-001 · ¿Lenguaje del Web API y del Web Site? | **PHP en ambos** (sujeto a la prueba de concepto T-002) | 2026-10-21 | Plan, constitución |
+| 15 | D-001 · ¿Lenguaje del Web API y del Web Site? | ~~PHP en ambos~~ **Reemplazada el 2026-11-24:** JavaScript (Node.js) en el Web API y en el Web Site; sin PHP | 2026-10-21 | Plan, constitución |
 | 16 | ¿Qué hacer con los límites de adjuntos y el envío de correo? | También son **parámetros de configuración** que se definen al migrar, según sus requerimientos; el correo se integra detrás de una interfaz | 2026-10-22 | FR-006, US-013, plan §Parámetros |
+| 17 | ¿Plataforma? *(ratifica la fila 1)* | **Azure** (App Service para Web Site y Web API, Azure SQL, Blob, Key Vault, App Insights, Communication Services). Supabase fue solo el prototipo | 2026-11-24 | Constitución enmienda 6, plan D-004 |
+| 18 | ¿Cómo se identifican los usuarios de ERC? | Usuario `SIGLA-nombre`; la sigla es la empresa; carga inicial desde JSON con hash y luego token de solo lectura en el Web API | 2026-11-05 | US-014, D-005 |
+| 19 | ¿Se usa el nodo de ERC? | **No**, no es para NovedApp | 2026-11-11 | US-014, D-006 |
+| 20 | ¿Cómo se modelan las sedes? | Organización con varias sedes; usuario con sedes con acceso (vacío = todas); selector de sede en Nueva novedad | 2026-11-11 | US-015, FR-053…056 |
+| 21 | ¿Qué ve cada usuario? | Lo de su organización limitado a sus sedes, para reportante y gestor; lo que reportó o donde lo etiquetaron, siempre | 2026-11-19 | FR-053 |
+| 22 | ¿Qué es obligatorio en datos terrestres? | Solo empresa (OTT), placa y conductor; el resto opcional | 2026-11-19 | FR-057, D-009 |
+| 23 | ¿Qué catálogo se usa? | 434 tipos de `CAPTURA NOVEDADES V6.19.xlsm` | 2026-11-11 | US-016 |
+| 24 | ¿Correo y visibilidad por empresa? | Correo con Resend y dominio de GHT (falta el DNS); visibilidad por empresa «puede ser», sin cerrar | 2026-11-05 | D-010, D-011 |
+| 25 | ¿Lenguaje del Web API sin PHP? | **Node.js** (JavaScript/TypeScript), el mismo lenguaje del front | 2026-11-24 | D-001, plan |
+| 26 | ¿Qué pasa con Supabase? | Sale del diseño: Postgres→Azure SQL, Auth→cuentas propias con hash, Storage→Blob, funciones→Web API | 2026-11-24 | Plan D-004 |
+| 27 | ¿Cómo se aloja el Web Site y qué proveedor de correo? | App Service propio (Node sirve el sitio estático); correo con Azure Communication Services | 2026-11-24 | Plan, `infraestructura.md` |

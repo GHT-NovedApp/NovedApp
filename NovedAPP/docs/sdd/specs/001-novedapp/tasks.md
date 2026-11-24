@@ -1,307 +1,171 @@
-<!-- SDD Artifact | Version: 1.3 | Phase: Tasks | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Tasks | Updated: 2026-11-24 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Plan: specs/001-novedapp/plan.md -->
 <!-- Change Log:
-  v1.0 - Línea base (lo ya construido en v1) + tareas de migración a Azure App Service + Azure SQL.
-  v1.1 - Importador de plantilla, gate de entrega de la plantilla, exportación por visibilidad ya construida, panel propio de la torre.
-  v1.2 - D-001/D-002/D-003 decididas; correo diferido (T-071); adjuntos en Azure Blob (T-070).
-  v1.3 - Parámetros de configuración (contraseñas, adjuntos, correo) fijados en la migración: T-001 deja de ser bloqueante; nuevas T-024 y T-072.
+  v1.0-1.3 - Tareas de migración a Azure (con PHP).
+  v2.0 - (no vigente) Tareas sobre Supabase.
+  v2.1 - Tareas de migración a Azure con Node.js (sin PHP); incorpora sedes, sigla, cédula, login ERC, catálogo de 434 tipos y cola de correo con ACS.
 -->
 
-# Desglose de Tareas: NovedApp en Azure
+# Desglose de tareas: NovedApp en Azure
 
-## Convenciones
-
-- **[P]** = puede hacerse en paralelo (archivos o recursos distintos, sin dependencias compartidas).
-- **[Story: USxxx]** = historia de la especificación a la que pertenece.
-- **[Dep: T-nnn]** = depende de la tarea indicada.
-- **[D-00X]** = depende de una decisión del plan. D-001 (PHP), D-002 (cuentas propias) y D-003 (Azure Blob) ya están **decididas**; la etiqueta queda solo como referencia.
-- Las rutas son relativas a la raíz del repositorio objetivo (`novedapp/`, ver `plan.md`). Para el v1 se indica la ruta actual.
-- Las pruebas se incluyen porque la Constitución (Art. III) las exige.
+Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]** dependencia. Rutas relativas a la raíz del repositorio objetivo (`novedapp/`, ver `plan.md`); el Web API y las herramientas son **JavaScript/Node.js**.
 
 ---
 
-## Línea Base — ya construido en el v1 (referencia, no se reprograma)
+## Línea base — construido en el prototipo (JavaScript) y verificado en el navegador
 
-Estado verificado leyendo el código actual (`C:\xampp\htdocs\NovedAPP`). Sirve como criterio de equivalencia
-funcional en la migración.
-
-| Historia | Estado v1 | Módulos actuales (v1) |
-|----------|-----------|----------------------|
-| US-001 Acceso | ✅ (con deuda de seguridad G-4) | `login.php`, `logout.php`, `includes/auth.php`, `includes/usuarios_store.php` |
-| US-002 Registrar novedad | ✅ salvo adjuntos/correo | `pages/nueva_novedad.php`, `js/formulario_dinamico.js`, `css/nueva_novedad.css` |
-| US-003 Gestionar | ✅ | `pages/detalle_novedad.php`, `includes/storage.php` |
-| US-004 Notificaciones | ✅ | `ajax/notificaciones.php`, `includes/header.php` |
-| US-005 Paneles | ✅ | `pages/dashboard_{admin,torre,gestor,reportante}.php`, `includes/dashboard_helpers.php` |
-| US-006 Detalle | ✅ | `pages/detalle_novedad.php` |
-| US-007 Tipos de operación | ✅ | `pages/admin_operaciones.php`, `includes/tipos_operacion.php` |
-| US-008 Tipologías | ✅ | `pages/admin_tipologias.php`, `includes/tipologias.php` |
-| US-009 Tipos de novedad | ✅ | `pages/admin_novedades.php` |
-| US-010 Usuarios | ✅ | `pages/admin_usuarios.php`, `includes/usuarios_store.php` |
-| US-011 Organizaciones | ✅ | `pages/admin_organizaciones.php`, `includes/organizaciones_store.php` |
-| US-012 Exportar | ✅ (por visibilidad del usuario) | `export/exportar_excel.php`, `includes/visibilidad.php` |
-| US-013 Adjuntos/correo | ❌ pendiente (G-1, G-2) | — |
+| Historia | Estado | Módulos del prototipo |
+|----------|--------|----------------------|
+| US-001 Acceso | ✅ (validación real: T-021, T-026) | `js/auth.js`, `js/app.js` |
+| US-002 Registrar | ✅ obligatorios terrestres = empresa, placa, conductor | `js/pages/nueva_novedad.js`, `store.js` |
+| US-003 Gestionar | ✅ transiciones validadas | `js/pages/detalle_novedad.js` |
+| US-004 Notificaciones | ✅ (sin compañeros de organización) | `app.js`, `store.js` |
+| US-005 Paneles | ✅ por organización y sedes | `js/pages/dashboards.js` |
+| US-006 Detalle | ✅ | `detalle_novedad.js` |
+| US-007…US-011 Parametrización | ✅ con sigla, sedes, cédula y filtro múltiple de organización | `js/pages/admin_parametrizacion.js` |
+| US-012 Exportar | ✅ CSV (saneo: T-065) | `app.js` |
+| US-013 Adjuntos | ❌ en local solo se guarda el nombre (Azure Blob: T-070) | — |
+| US-014 Identidad ERC y login por sigla | ✅ con JSON local | `tools/erc`, `site/data/erc.local.js` |
+| US-015 Sedes | ✅ | `tools/sedes`, `store.js` |
+| US-016 Catálogo de 434 tipos | ✅ | `tools/catalogo`, `site/data/catalogo.js` |
+| US-017 Conductores y cédula | ✅ | `admin_parametrizacion.js` |
+| US-018 Indicadores personales | ✅ | `dashboards.js` |
 
 ---
 
-## Fase 0: Fundamentos y Línea Base
-
-Propósito: dejar listo el terreno (repo, entornos, decisiones) y congelar el comportamiento actual con pruebas.
-
-### Decisiones y pruebas de concepto
-- [ ] T-001: Registrar en ADR las decisiones D-001 (PHP), D-002 (cuentas propias) y D-003 (Azure Blob) [P]
-  - Files: `docs/adr/0001-lenguaje.md`, `docs/adr/0002-identidad.md`, `docs/adr/0003-adjuntos.md`
-  - Acceptance: tres ADR aprobados. La política de contraseñas, los límites de adjuntos y el correo **no** bloquean esta tarea: son parámetros que se fijan en la migración (T-024)
-- [ ] T-002: **Prueba de concepto PHP → Azure SQL con Managed Identity** (decisión D-001); si falla, activar el plan B (API en .NET) [P]
-  - Files: `tools/poc-sql/` (app mínima + guía)
-  - Acceptance: una Web App en Azure ejecuta `SELECT` e `INSERT` parametrizados sin contraseña (ver `research.md` §3); si falla con PHP, se activa el plan B
-
-### Repositorio y entornos
-- [ ] T-003: Crear el monorepo con la estructura del plan (`infra/ db/ api/ web/ tools/ docs/`) [P]
-  - Files: raíz del repo, `README.md`, `.gitignore`, `.editorconfig`
-  - Acceptance: el repo compila/arranca vacío; la carpeta `docs/sdd/` contiene este SDD
-- [ ] T-004: Definir la infraestructura en Bicep: dos Web Apps (Web Site y Web API) con slots *staging*, Azure SQL Database, Key Vault, Application Insights [Dep: T-003]
-  - Files: `infra/main.bicep`, `infra/modules/*.bicep`, `infra/parameters.dev.json`
-  - Acceptance: `az deployment` crea el entorno dev completo y repetible
-- [ ] T-005: Configurar identidades administradas, App Settings y referencias a Key Vault [Dep: T-004]
-  - Files: `infra/modules/identidad.bicep`, `infra/modules/appsettings.bicep`
-  - Acceptance: ninguna cadena de conexión ni secreto aparece en el repositorio (Art. IV)
-- [ ] T-006: Pipelines CI/CD (compilar, probar, desplegar a *staging*, *swap*) [Dep: T-003]
-  - Files: `.github/workflows/*.yml` **o** `azure-pipelines.yml` (según plataforma)
-  - Acceptance: un push ejecuta pruebas y despliega a *staging*
-
-### Línea base de pruebas
-- [ ] T-007: Pruebas E2E que congelan el comportamiento del v1 en los flujos críticos [P] [Story: US-001, US-002, US-003, US-005, US-009, US-010]
-  - Files: `web/tests/e2e/*.spec.*`
-  - Acceptance: login por permiso, registrar novedad con regla Terrestre/OTT, responder→replicar→resolver, filtros de panel, crear tipo de novedad con 2 tipologías, crear y editar usuario
-- [ ] T-008: Inventario de datos actuales y respaldo de `storage/*.json` y `data/*.php` [P]
-  - Files: `tools/migracion-json/inventario.md`, `backup/`
-  - Acceptance: conteos documentados (26 usuarios, 1 047 organizaciones, 3 operaciones, 6 tipologías, 7 tipos de novedad, 21 novedades)
-
-**Checkpoint Fase 0:** decisiones cerradas, entorno dev desplegable, pruebas de línea base en verde contra el v1.
+## Fase P — Pendientes del prototipo (independientes de Azure)
+- [ ] P-01 Panel lateral: refrescar KPIs e indicadores tras responder/resolver [P] [US-005]
+- [ ] P-02 Alerta «respuesta nueva»: usar autor y estado de lectura [P] [US-004]
+- [ ] P-03 Notificar a compañeros de organización (decisión de negocio) [US-004]
+- [ ] P-04 Usar `correo_copia` o retirarlo [P]
+- [ ] P-05 Causal obligatoria cuando el tipo tiene causales [P] [US-002]
+- [ ] P-06 Confirmar al cancelar con formulario lleno [P] [US-002]
+- [ ] P-07 Unificar `info_necesaria` cliente/servidor sin vaciar el formulario al repintar errores [US-002]
+- [ ] P-08 Adjuntos en modo local: guardar o avisar [P] [US-013]
 
 ---
 
-## Fase 1: Datos (Azure SQL Database)
+## Fase 0: Fundamentos y línea base
 
-Propósito: esquema y datos migrados. Todas las historias del API dependen de esta fase.
+- [ ] T-001: ADR de D-001 (Node.js sin PHP), D-002, D-003, D-004 (Azure), D-005…D-012 [P]
+  - Files: `docs/adr/0001…0012`
+  - Acceptance: ADR aprobados; contraseñas, adjuntos y correo no bloquean (son parámetros, T-024)
+- [ ] T-002: **Prueba de concepto Node.js → Azure SQL con Managed Identity** [P]
+  - Files: `tools/poc-sql/`
+  - Acceptance: una Web App Node.js en Azure ejecuta `SELECT` e `INSERT` parametrizados con `mssql` sin contraseña; si falla, plan B (.NET 8 para el API)
+- [ ] T-003: Crear el monorepo (`infra/ db/ api/ web/ shared/ tools/ docs/`) y mover el sitio actual a `web/` [P]
+  - Acceptance: el sitio abre igual que hoy; `docs/sdd/` incluido; `.gitignore` con `storage/*.json`, `erc.local.js`, `tools/erc/usuarios*.json`
+- [ ] T-004: Bicep: dos Web Apps (Node.js) con slots staging, Azure SQL, Key Vault, Blob, Application Insights [Dep: T-003]
+  - Files: `infra/main.bicep`, `infra/modules/*`, `infra/parameters.dev.json`
+  - Acceptance: `az deployment` crea dev completo y repetible
+- [ ] T-005: Managed Identity, App Settings y referencias a Key Vault [Dep: T-004]
+  - Acceptance: ningún secreto en el repositorio (Art. IV)
+- [ ] T-006: GitHub Actions con OIDC: `ci`, `infra`, `deploy-api`, `deploy-web`, `db-migrate` [Dep: T-003]
+  - Acceptance: un push ejecuta pruebas y despliega a staging; prod con aprobación manual
+- [ ] T-007: Pruebas E2E que congelan el comportamiento del prototipo [P] [Story: US-001, 002, 003, 005, 009, 010, 015]
+  - Acceptance: login por permiso y por sigla, registrar con regla Terrestre/OTT, responder→replicar→resolver, usuario con 2 de 5 sedes ve solo esas
+- [ ] T-008: Inventario de datos del prototipo y de ERC [P]
+  - Acceptance: conteos documentados (434 tipos, 36 empresas, 75 sedes, 469 usuarios ERC, organizaciones)
 
-- [ ] T-010: Migraciones del esquema: catálogos de actores/organizaciones, identidad, catálogos parametrizables [Dep: T-004]
-  - Files: `db/migrations/001_catalogos.sql`, `002_identidad.sql`, `003_tipos_operacion_tipologias.sql`
-  - Acceptance: aplican limpias en una base vacía; coinciden con `data-model.md`
-- [ ] T-011: Migraciones del catálogo de tipos de novedad (tabla principal + 7 tablas de relación) [Dep: T-010]
-  - Files: `db/migrations/004_tipo_novedad.sql`
-  - Acceptance: restricciones y claves foráneas según `data-model.md`
-- [ ] T-012: Migraciones de novedades, hilo, destinatarios, datos del evento, notificaciones y auditoría [Dep: T-011]
-  - Files: `db/migrations/005_novedades.sql`, `006_notificaciones_auditoria.sql`
-  - Acceptance: aplican limpias; índices recomendados creados
-- [ ] T-013: Datos semilla de catálogos (tipos de operación, tipologías, tipos de actor, taxonomía) [P] [Dep: T-010]
-  - Files: `db/seed/*.sql`
-  - Acceptance: 3 tipos de operación, 6 tipologías y los 21 tipos de actor existentes
-- [ ] T-014: Importador de `storage/*.json` a Azure SQL (usuarios, organizaciones, catálogos, tipos de novedad, novedades, hilos, notificaciones) [Dep: T-012, T-013]
-  - Files: `tools/migracion-json/importar.*`
-  - Acceptance: **no** importa `data/novedades_ejemplo.php`; convierte `tipologia` (texto) en lista; conserva claves estables (`usuario`, `clave`, `codigo`, `id` de novedad)
-- [ ] T-015: Contraseñas: guardar `ClaveInicial` de la plantilla con hash y generar clave temporal cuando venga vacía [Dep: T-014]
-  - Files: `tools/migracion-json/claves.*`
-  - Acceptance: ninguna cuenta queda con clave en texto plano
-- [ ] T-016: Validación post-migración (conteos, huérfanos, checksums) [Dep: T-014]
-  - Files: `tools/migracion-json/validar.sql`
-  - Acceptance: reporte con diferencias = 0 en conteos y 0 referencias huérfanas
-- [ ] T-017: Importador de la plantilla de carga masiva: lee las 14 hojas, valida (referencias, duplicados, formatos, reglas de negocio) y carga en una transacción; informe por hoja y fila [Dep: T-012, T-013]
-  - Files: `tools/carga-masiva/importar.*`, `tools/carga-masiva/validaciones.*`
-  - Acceptance: un archivo con errores se rechaza completo y el informe indica hoja, fila y motivo; un archivo válido deja los conteos esperados (ver `data-model.md` §C)
-- [ ] T-018: **Gate:** recibir la plantilla completa del PO, ejecutar el importador en preproducción y aprobar los datos **antes de las pruebas funcionales** [Dep: T-017]
-  - Files: `docs/plantillas/entrega-v1.0.xlsx` (copia recibida), `docs/plantillas/informe-carga.md`
-  - Acceptance: informe de carga sin errores aprobado por el PO; las pruebas funcionales no inician sin este gate
-- [ ] T-019: Definir con el PO, al revisar la entrega, si el catálogo de Causas será editable en pantalla (hoy se carga solo con la plantilla) [P]
-  - Files: `docs/adr/0004-causas.md`
-  - Acceptance: decisión registrada; si es afirmativa, crear T-0xx de pantalla de Causas
+## Fase 1: Datos (Azure SQL)
 
-**Checkpoint Fase 1:** una base de pruebas con los datos reales migrados y validados.
+- [ ] T-010: Migraciones: catálogos, identidad (con Sigla, Cedula, Origen), organizaciones y **sedes** (`Sede`, `Usuario_Sede`) [Dep: T-004]
+- [ ] T-011: Migraciones de tipos de novedad (tabla principal + relaciones, `AdjuntarTexto`, `Origen`) [Dep: T-010]
+- [ ] T-012: Migraciones de novedades (con `SedeCodigo`), hilo, destinatarios, notificaciones, auditoría, **`CorreoPendiente`** y `Configuracion` [Dep: T-011]
+  - Acceptance: aplican limpias y coinciden con `data-model.md`; índices creados
+- [ ] T-013: Semillas de catálogos (tipos de actor, operación, tipologías) [P] [Dep: T-010]
+- [ ] T-014: **Cargador del catálogo y las sedes** (`catalogo.js` → 434 tipos; `sedes.js` → 36 empresas / 75 sedes) en Node.js [Dep: T-012, T-013]
+  - Files: `tools/carga/catalogo.mjs`, `tools/carga/sedes.mjs`
+  - Acceptance: conteos exactos; códigos y siglas únicos; reejecutable sin duplicar
+- [ ] T-015: **Cargador de usuarios de ERC** (JSON local, **no versionado**) con hash Argon2id; cuentas propias con claves nuevas [Dep: T-012]
+  - Files: `tools/carga/usuarios.mjs`
+  - Acceptance: ninguna contraseña en texto plano en BD, logs ni repositorio; no se cargan `admin/admin123` ni cuentas de demostración
+- [ ] T-016: Validación post-carga (conteos, huérfanos) [Dep: T-014, T-015]
+- [ ] T-017: *(Opcional)* Importador de la plantilla de carga masiva v1.1 (sección C de `data-model.md`) [Dep: T-012]
+- [ ] T-018: **Gate de datos:** resolver con el PO las 28 organizaciones «(por asignar)», los 45 usuarios con siglas fuera del CSV y la sigla `FF-BQ`; aprobar el informe de carga **antes de las pruebas funcionales** [Dep: T-016]
+- [ ] T-019: Decidir si el catálogo de Causas será editable en pantalla [P]
 
----
+## Fase 2: Web API (Node.js)
 
-## Fase 2: Web API (por historia, en orden de prioridad)
+### Identidad y usuarios [US-001, US-010, US-014]
+- [ ] T-020: Esqueleto del API: dominios, `application/problem+json`, `/health`, `/health/ready`, Application Insights [Dep: T-005, T-012]
+- [ ] T-021: Autenticación de **cuentas propias** (Argon2id, límite de intentos) y revalidación de permisos/estado en cada petición [Dep: T-020, T-015]
+  - Acceptance: usuario inactivado pierde acceso en la siguiente llamada (SC-006)
+- [ ] T-022: RBAC (administrador, torre con `PuedeParametrizar`, gestor, reportante) y capacidades editables (FR-052) [Dep: T-021]
+- [ ] T-023: Endpoints de usuarios con las reglas de US-010, incluidos **cédula y sedes con acceso** [Dep: T-022]
+- [ ] T-024: **Módulo de configuración** (`Configuracion`, `GET /configuracion/politicas`) [Dep: T-020]
+- [ ] T-025: **Organizaciones y sedes**: CRUD, sigla única, códigos de sede únicos, renombrado en cascada a usuarios y novedades, filtro por tipo de actor y organización [P] [Dep: T-022] [US-011, US-015]
+- [ ] T-026: **Login con usuarios de ERC**: el API valida contra ERC con el token de solo lectura (Key Vault), filtra por sigla, error genérico, cuentas sin sigla sin filtro [Dep: T-021, T-015] [US-014]
+  - Acceptance: el token no sale del servidor; usuario inexistente y clave mala responden igual
 
-> Cada historia: definir/ajustar el contrato → pruebas → implementación. Rutas del API en `api/src/`.
+### Catálogos y tipos de novedad [US-007, 008, 009, 016]
+- [ ] T-030: Tipos de operación [P] [Dep: T-022] · [ ] T-031: Tipologías [P] [Dep: T-022]
+- [ ] T-040: Tipos de novedad con operaciones, tipología, actores, causales, campos, información necesaria y `AdjuntarTexto` [Dep: T-030, T-031]
+- [ ] T-041: Consulta `paraRegistrar` (filtra por tipología/operación y actor; admin y torre ven todos) [Dep: T-040]
 
-### US-001 y US-010 — Identidad y usuarios (Must) [Story: US-001, US-010]
-- [ ] T-020: Esqueleto del API: estructura por dominios, `application/problem+json`, `/health`, `/health/ready`, Application Insights [Dep: T-005, T-012]
-  - Files: `api/src/*`, `api/tests/*`
-  - Acceptance: el API arranca en *staging* y `/health/ready` verifica Azure SQL
-- [ ] T-021: Autenticación con **cuentas propias** (hash fuerte, límite de intentos de login) y revalidación de permisos/estado en cada petición [Dep: T-020, T-015]
-  - Files: `api/src/Identidad/*`
-  - Acceptance: usuario inactivado pierde acceso en la siguiente llamada (SC-006); límite de intentos de login
-- [ ] T-022: Autorización RBAC (administrador, torre con `PuedeParametrizar`, gestor, reportante) [Dep: T-021]
-  - Files: `api/src/Identidad/Politicas.*`
-  - Acceptance: pruebas por cada combinación permiso × endpoint
-- [ ] T-023: Endpoints de usuarios con todas las reglas de US-010 (sin renombrar con historial, último admin, no auto-inactivar, restricciones de quien no es admin) [Dep: T-022]
-  - Files: `api/src/Usuarios/*`, `api/tests/Usuarios/*`
-  - Acceptance: cumple los criterios de US-010 y el contrato `/usuarios*`
-- [ ] T-024: **Módulo de configuración**: tabla `Configuracion`, lectura en el API y `GET /configuracion/politicas`; política de contraseñas, límites de adjuntos y estado del correo se leen de aquí [Dep: T-020]
-  - Files: `api/src/Configuracion/*`, `db/migrations/007_configuracion.sql`, `web/includes/politicas.*`
-  - Acceptance: ningún valor de contraseña, adjunto o correo está fijo en el código; el Web Site toma los límites del API; cambiar un valor no requiere desplegar código. Los valores definitivos se cargan durante la migración con los requerimientos del PO
+### Novedades [US-002, 003, 006]
+- [ ] T-050: Registrar novedad (transacción única) con **sede obligatoria** si la organización tiene sedes; numeración `NOV-AAAAMMDD-NNN` sin colisiones [Dep: T-041, T-025]
+- [ ] T-051: Regla **Terrestre/OTT** en el servidor: obligatorios solo empresa (OTT), placa y conductor; solo cuenta el usuario etiquetado [Dep: T-050]
+- [ ] T-052: Información necesaria y campos personalizados [Dep: T-050]
+- [ ] T-053: Destinatarios: principal obligatorio si el tipo exige respuesta, etiquetados y correos externos [Dep: T-050]
+- [ ] T-054: Hilo: responder, replicar y resolver con transiciones validadas (no responder resueltas) [Dep: T-050]
+- [ ] T-055: Guardar la tipología de la novedad [Dep: T-050]
+- [ ] T-056: Detalle con permisos de acceso [Dep: T-054]
+- [ ] T-057: **Visibilidad por organización y sedes en el `WHERE`** (misma regla que `novedad_visible_para`) para listado, detalle, exportación y panel lateral [Dep: T-056] [FR-053]
+  - Acceptance: prueba por perfil; usuario con 2 de 5 sedes ve solo esas; lo que reportó o donde lo etiquetaron lo ve siempre; respuesta idéntica a «no existe»
 
-### US-007, US-008, US-011 — Catálogos y organizaciones (Must) [Story: US-007, US-008, US-011]
-- [ ] T-030: Tipos de operación: CRUD, estado, eliminación protegida por uso, mínimo un activo [P] [Dep: T-022]
-  - Files: `api/src/Catalogos/TiposOperacion/*`
-  - Acceptance: reglas de US-007
-- [ ] T-031: Tipologías: CRUD, estado, sigla inmutable si hay uso, mínimo una activa [P] [Dep: T-022]
-  - Files: `api/src/Catalogos/Tipologias/*`
-  - Acceptance: reglas de US-008
-- [ ] T-032: Organizaciones: CRUD, estado, búsqueda/paginación, renombrado en cascada a usuarios [P] [Dep: T-022]
-  - Files: `api/src/Organizaciones/*`
-  - Acceptance: reglas de US-011
+### Notificaciones, paneles y exportación [US-004, 005, 012, 018]
+- [ ] T-060: Notificaciones (registrar/responder/replicar/resolver; quien reporta no se avisa a sí mismo; admin/torre según el tipo) [Dep: T-054]
+- [ ] T-061: Listado por perfil con estados (`activas` por defecto), filtros, orden, paginación, contadores e **indicadores personales en hora de Bogotá** [Dep: T-057]
+  - Acceptance: p95 < 500 ms con 10 000 novedades; los KPIs reflejan las sedes habilitadas
+- [ ] T-065: Exportación con los filtros del listado, limitada a lo visible, con saneo de fórmulas CSV [Dep: T-061]
 
-### US-009 — Tipos de novedad (Must) [Story: US-009]
-- [ ] T-040: Endpoints de tipos de novedad con operaciones y **tipologías múltiples**, actores que reportan/responden/etiquetan, causales, campos por grupo, información necesaria y campos personalizados [Dep: T-030, T-031]
-  - Files: `api/src/TiposNovedad/*`
-  - Acceptance: guardar y recuperar un tipo con 2 tipologías y 3 operaciones sin pérdida
-- [ ] T-041: Consulta para el formulario de registro (`paraRegistrar`): filtra por tipología/operación y por actor del reportante; admin y torre ven todos [Dep: T-040]
-  - Files: `api/src/TiposNovedad/ParaRegistrar.*`
-  - Acceptance: reportante EAI ve OPR → 2 tipos; admin GHT ve los mismos (regla acordada)
+### Adjuntos y correo [US-013]
+- [ ] T-070: Adjuntos en **Azure Blob** (privado, Managed Identity, URL SAS corta) con límites de `Configuracion` [Dep: T-050]
+- [ ] T-071: *(Diferida)* Correo con **Azure Communication Services**: implementación ACS de `NotificadorCorreo`, cola `CorreoPendiente`, WebJob con reintentos y registros DNS (SPF, DKIM, DMARC) [Dep: T-072, D-010]
+- [ ] T-072: Interfaz `NotificadorCorreo` con implementación nula y `correo.habilitado = false` [Dep: T-024]
 
-### US-002, US-003, US-006 — Novedades (Must) [Story: US-002, US-003, US-006]
-- [ ] T-050: Registrar novedad (transacción única) con validaciones de tipo/tipología/operación activos y permiso de reportar [Dep: T-041]
-  - Files: `api/src/Novedades/Registrar.*`
-  - Acceptance: genera `NOV-AAAAMMDD-NNN` sin colisiones concurrentes; estado inicial Abierta/Reporte
-- [ ] T-051: Regla **Terrestre/OTT** en el servidor (actor tomado del registro; solo cuenta el usuario etiquetado, no quien reporta) [Dep: T-050]
-  - Files: `api/src/Novedades/ReglaTerrestre.*`, `api/tests/Novedades/ReglaTerrestreTests.*`
-  - Acceptance: con destinatario OTT y tipo terrestre, faltar un campo parametrizado devuelve 400 con la lista de faltantes; con destinatario no OTT no se exige (SC-004)
-- [ ] T-052: Información necesaria y campos personalizados obligatorios [Dep: T-050]
-  - Files: `api/src/Novedades/InfoNecesaria.*`
-  - Acceptance: 400 con los nombres faltantes
-- [ ] T-053: Destinatarios: principal, etiquetados (actores etiquetables) y correos externos [Dep: T-050]
-  - Files: `api/src/Novedades/Destinatarios.*`
-  - Acceptance: un usuario etiquetado de actor no permitido es rechazado
-- [ ] T-054: Hilo: responder, replicar y resolver con las reglas de permiso de US-003; abierta→en_gestión al responder [Dep: T-050]
-  - Files: `api/src/Novedades/Hilo.*`
-  - Acceptance: cada caso queda con autor y fecha (SC-002)
-- [ ] T-055: Guardar todas las tipologías de la novedad (la elegida como principal) [Dep: T-050]
-  - Files: `api/src/Novedades/Tipologias.*`
-  - Acceptance: detalle muestra `SEG · OPR` para una novedad de un tipo con ambas
-- [ ] T-056: Detalle de novedad con permisos de acceso [Dep: T-054]
-  - Files: `api/src/Novedades/Detalle.*`
-  - Acceptance: 403 si el usuario no participa y no es admin/torre
-
-### US-004, US-005 — Notificaciones y paneles (Must/Should) [Story: US-004, US-005]
-- [ ] T-060: Notificaciones: generación en registrar/responder/replicar/resolver; leer, alternar, eliminar, limpiar [Dep: T-054]
-  - Files: `api/src/Notificaciones/*`
-  - Acceptance: reglas de US-004; avisos a admin/torre solo si el tipo lo indica
-- [ ] T-061: Listado con visibilidad por perfil, estados (`activas` por defecto y selección múltiple), filtros, orden, paginación y contadores [Dep: T-056]
-  - Files: `api/src/Novedades/Listado.*`
-  - Acceptance: p95 < 500 ms con 10 000 novedades (Art. VIII); contadores coinciden con la lista
-
-### US-012 — Exportación (Should) [Story: US-012]
-- [ ] T-065: Exportar a Excel/CSV con los mismos filtros del listado (incluye "activas" y estados múltiples), **limitado a lo que el usuario puede ver**: reportante y gestor solo lo suyo; administrador y torre todo [Dep: T-061]
-  - Files: `api/src/Novedades/Exportacion.*`
-  - Acceptance: el archivo contiene exactamente las filas visibles con esos filtros para ese perfil (US-012)
-
-### US-013 — Adjuntos y correo (Should, condicionado) [Story: US-013]
-- [ ] T-070: Adjuntos en **Azure Blob Storage** (contenedor privado, acceso por Managed Identity, URL SAS de vida corta): subida con tipos y tamaño permitidos, descarga solo para quienes ven la novedad, y obligatoriedad cuando el tipo exige adjunto [Dep: T-050]
-  - Files: `api/src/Adjuntos/*`, `infra/modules/storage.bicep`
-  - Acceptance: criterios de US-013 con los límites tomados de configuración (T-024); valores de referencia: JPG/PNG/PDF/Excel/Word, 10 MB por archivo, 5 por mensaje
-- [ ] T-071: *(Diferida — no iniciar)* Envío de copia por correo y avisos a correos externos mediante una API de correo que se conectará más adelante (CL-003) [Dep: T-050]
-  - Files: `api/src/Correo/*`
-  - Acceptance: se define cuando el PO confirme la API de correo; mientras tanto no hay entrega comprometida
-- [ ] T-072: **Interfaz de notificación por correo** con implementación nula (no envía nada) y parámetro `correo.habilitado = false` [Dep: T-024]
-  - Files: `api/src/Correo/NotificadorCorreo.*`, `api/src/Correo/NotificadorNulo.*`
-  - Acceptance: el sistema funciona completo con el correo deshabilitado; conectar una API más adelante es sustituir la implementación y activar el parámetro, sin cambios en el resto del sistema
-
-### Auditoría (FR-048)
-- [ ] T-075: Registrar en `Auditoria` los cambios de usuarios, permisos, organizaciones y catálogos [Dep: T-023, T-032, T-040]
-  - Files: `api/src/Auditoria/*`
-  - Acceptance: cada acción de Parametrización deja quién, qué y cuándo
-
-**Checkpoint Fase 2:** contrato cumplido, pruebas unitarias ≥ 70 % y pruebas de integración contra Azure SQL de pruebas en verde.
-
----
+### Auditoría
+- [ ] T-075: Auditoría de usuarios, permisos, organizaciones, sedes, catálogos y estados (FR-048) [Dep: T-023, T-025, T-040]
 
 ## Fase 3: Web Site
 
-Propósito: la interfaz actual consume el API y deja de leer archivos.
+- [ ] T-080: `api_cliente.js` y sesión con token firmado (reemplaza `backend.js`); el sitio no tiene acceso a SQL [Dep: T-021]
+- [ ] T-081: Login (filtro por sigla), cabecera y menú; Parametrización [Dep: T-080]
+- [ ] T-082: Tipos de operación, tipologías, Fincas y Organizaciones (sigla, sedes, filtro múltiple) [P] [Dep: T-081, T-030, T-031, T-025]
+- [ ] T-083: Usuarios (cédula, sedes con acceso, conductores) [P] [Dep: T-081, T-023]
+- [ ] T-084: Tipos de novedad (asistente de 4 pasos) [Dep: T-081, T-040]
+- [ ] T-085: Nueva novedad (sede, destinatarios, datos terrestres, errores en línea, un solo envío) [Dep: T-081, T-053, T-051]
+- [ ] T-086: Paneles, detalle, notificaciones, indicadores y exportación [Dep: T-081, T-061, T-054, T-060, T-065]
+- [ ] T-087: Batería E2E de T-007 contra la nueva arquitectura [Dep: T-082…T-086]
+  - Acceptance: 100 % de la línea base en verde
 
-- [ ] T-080: Capa de acceso al API y manejo de sesión/cookie segura en el Web Site [Dep: T-021]
-  - Files: `web/includes/api_cliente.*`, `web/includes/auth.*`
-  - Acceptance: el Web Site no tiene cadena de conexión a SQL
-- [ ] T-081: Migrar login, cabecera y menú; navegación de Parametrización (5 pestañas) [Dep: T-080]
-  - Files: `web/login.*`, `web/includes/header.*`, `web/includes/parametrizacion.*`
-  - Acceptance: igual comportamiento y accesibilidad que el v1
-- [ ] T-082: Migrar Tipos de Operación, Tipologías, Fincas y Organizaciones [P] [Dep: T-081, T-030, T-031, T-032]
-  - Files: `web/pages/admin_{operaciones,tipologias,organizaciones}.*`
-  - Acceptance: criterios de US-007, 008, 011
-- [ ] T-083: Migrar Usuarios [P] [Dep: T-081, T-023]
-  - Files: `web/pages/admin_usuarios.*`
-  - Acceptance: criterios de US-010
-- [ ] T-084: Migrar Tipos de Novedad (asistente de 4 pasos) [Dep: T-081, T-040]
-  - Files: `web/pages/admin_novedades.*`
-  - Acceptance: criterios de US-009 incluida la selección múltiple de tipologías
-- [ ] T-085: Migrar Registrar Novedad (cascada, Dirigido a, etiquetar otro actor, regla Terrestre) [Dep: T-081, T-053, T-051]
-  - Files: `web/pages/nueva_novedad.*`, `web/js/formulario_dinamico.js`
-  - Acceptance: criterios de US-002; la validación del servidor prevalece
-- [ ] T-086: Migrar paneles, detalle y notificaciones; la torre de control usa **su propio panel** con las opciones que le otorgó el administrador; botón Exportar en todos los paneles [Dep: T-081, T-061, T-054, T-060, T-065]
-  - Files: `web/pages/dashboard_*.*`, `web/pages/detalle_novedad.*`, `web/includes/header.*`
-  - Acceptance: criterios de US-004, 005, 006, 012 y FR-034
-- [ ] T-087: Ejecutar la batería E2E de la Fase 0 contra la nueva arquitectura [Dep: T-082, T-083, T-084, T-085, T-086]
-  - Files: `web/tests/e2e/*`
-  - Acceptance: **el 100 % de la línea base en verde**
+## Fase 4: Endurecimiento y salida
 
-**Checkpoint Fase 3:** equivalencia funcional con el v1 demostrada por la misma batería de pruebas.
+- [ ] T-090: Seguridad: CSP, HSTS, cookies seguras, límite de intentos de login, retiro de credenciales de demostración, `npm audit` [P]
+- [ ] T-091: Prueba de rendimiento con 75 usuarios simultáneos (p95 dashboards < 2 s) [P] [Dep: T-087]
+- [ ] T-092: Alertas en Application Insights y de presupuesto [P] [Dep: T-087]
+- [ ] T-093: Accesibilidad AA y móvil 375 px [P] [Dep: T-087]
+- [ ] T-094: Ensayo de migración completa en preproducción con plan de reversión [Dep: T-016, T-087]
+- [ ] T-095: *Cutover* a producción (swap de slots, verificación de humo) [Dep: T-094, T-090, T-091]
+- [ ] T-096: Documentación final: README, OpenAPI, ADR y actualización del SDD [P]
 
 ---
 
-## Fase 4: Endurecimiento y Salida a Producción
-
-- [ ] T-090: Seguridad: CSRF/anti-falsificación global, cabeceras (HSTS, CSP, nosniff), cookies seguras, retiro de la contraseña demo [P]
-  - Files: `web/**`, `api/src/Seguridad/*`
-  - Acceptance: revisión de seguridad sin hallazgos altos (Art. VII)
-- [ ] T-091: Pruebas de rendimiento contra los umbrales del Art. VIII, incluida la meta de **más de 50 usuarios simultáneos** (se prueba con 75) [P] [Dep: T-087]
-  - Files: `tools/perf/*`
-  - Acceptance: p95 de dashboards < 2 s, lecturas < 500 ms, escrituras < 800 ms con 75 usuarios simultáneos
-- [ ] T-092: Alertas y tableros en Application Insights [P] [Dep: T-087]
-  - Files: `infra/modules/alertas.bicep`
-  - Acceptance: alertas de disponibilidad, 5xx y latencia activas
-- [ ] T-093: Accesibilidad y móvil: revisión WCAG 2.2 AA y 375 px sobre las pantallas migradas [P] [Dep: T-087]
-  - Files: informe en `docs/`
-  - Acceptance: sin barreras AA ni desplazamiento horizontal (SC-007)
-- [ ] T-094: Ensayo de migración completa en un entorno de preproducción (importar, validar, probar) [Dep: T-016, T-087]
-  - Files: `tools/migracion-json/runbook.md`
-  - Acceptance: ensayo cronometrado y repetible; plan de reversión documentado
-- [ ] T-095: *Cutover* a producción: congelar el v1, importar delta, *swap* de *slots*, verificación de humo [Dep: T-094, T-090, T-091]
-  - Files: `docs/runbook-cutover.md`
-  - Acceptance: producción operando en Azure; el v1 queda en solo lectura durante el periodo acordado
-- [ ] T-096: Documentación final: README, OpenAPI publicado, ADR y actualización del SDD (Change Management) [P]
-  - Files: `README.md`, `docs/**`
-  - Acceptance: cualquier persona nueva levanta el entorno local siguiendo el README
-
----
-
-## Resumen de Dependencias
-
-```
-Fase 0 (decisiones + entorno + pruebas base)
-   └─► Fase 1 (esquema + importación)
-          └─► Fase 2 (API): Identidad ─► Catálogos ─► Tipos de novedad ─► Novedades ─► Notificaciones/Paneles ─► Exportación
-                                                                                    └─► Adjuntos en Blob (correo diferido)
-                 └─► Fase 3 (Web Site) ─► E2E de la línea base en verde
-                        └─► Fase 4 (endurecimiento) ─► Cutover
-```
-
-## Tabla de Trazabilidad (historia → tareas)
+## Trazabilidad
 
 | Historia | Tareas |
 |----------|--------|
-| US-001 | T-020, T-021, T-022, T-081 |
-| US-002 | T-041, T-050, T-051, T-052, T-053, T-055, T-085 |
+| US-001, US-014 | T-020, T-021, T-022, T-026, T-081 |
+| US-002 | T-041, T-050…T-055, T-085, P-05…P-07 |
 | US-003 | T-054, T-056 |
-| US-004 | T-060, T-086 |
-| US-005 | T-061, T-086 |
-| US-006 | T-056, T-086 |
-| US-007 | T-030, T-082 |
-| US-008 | T-031, T-082 |
-| US-009 | T-040, T-041, T-084 |
-| US-010 | T-023, T-083 |
-| US-011 | T-032, T-082 |
-| US-012 | T-065, T-086 |
-| US-013 | T-070, T-071 |
+| US-004 | T-060, T-086, P-02, P-03 |
+| US-005, US-018 | T-061, T-086, P-01 |
+| US-007, US-008, US-011 | T-030, T-031, T-025, T-082 |
+| US-009, US-016 | T-014, T-040, T-084 |
+| US-010, US-017 | T-023, T-083 |
+| US-012 | T-065 |
+| US-013 | T-070, T-071, P-08 |
+| US-015 | T-010, T-025, T-057 |
 | Transversal | T-001…T-019, T-024, T-072, T-075, T-090…T-096 |

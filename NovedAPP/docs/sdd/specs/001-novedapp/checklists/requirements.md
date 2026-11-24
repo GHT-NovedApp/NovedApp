@@ -1,47 +1,37 @@
-<!-- SDD Artifact | Version: 1.3 | Phase: Clarify | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Clarify | Updated: 2026-11-24 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 
 # Lista de Calidad de la Especificación
 
 | # | Criterio | Resultado | Observación |
 |---|----------|-----------|-------------|
-| 1 | Sin detalles de implementación en `spec.md` | ✅ | La spec habla de comportamiento; la tecnología vive en `plan.md`. Las referencias a "PHP/JSON" aparecen solo en la sección de deuda del código actual |
-| 2 | Todas las secciones obligatorias completas | ✅ | Resumen, historias, requisitos, entidades, criterios de éxito, supuestos, alcance, bitácora |
-| 3 | Sin marcadores `[NEEDS CLARIFICATION]` sin resolver | ✅ | **0 abiertos**: CL-001, CL-002 y CL-003 se resolvieron el 2026-10-21 |
-| 4 | Criterios de éxito medibles y agnósticos de tecnología | ✅ | Las cifras con ⚠ son propuestas a validar |
-| 5 | Escenarios de aceptación definidos | ✅ | Cada historia tiene criterios y prueba independiente |
-| 6 | Casos límite identificados | ✅ | Inactivación en sesión, último administrador, usuario con historial, tipos en uso, destinatario OTT con actor falsificado |
+| 1 | Sin detalles de implementación en `spec.md` | ✅ | La tecnología vive en `plan.md`, `infraestructura.md` y la constitución |
+| 2 | Secciones obligatorias completas | ✅ | Resumen, historias, requisitos, entidades, éxito, supuestos, alcance, bitácora |
+| 3 | Sin `[NEEDS CLARIFICATION]` sin resolver | ✅ | Pendientes de negocio listados abajo (D-010, D-011, D-012) |
+| 4 | Criterios de éxito medibles | ✅ | Cifras con ⚠ a validar |
+| 5 | Escenarios de aceptación | ✅ | Cada historia con criterios |
+| 6 | Casos límite | ✅ | Sedes restringidas, sigla de sede, usuario sin sigla, doble clic, estados repetidos, hora de Bogotá |
 | 7 | Alcance acotado | ✅ | Dentro / fuera / futuro |
-| 8 | Dependencias y supuestos documentados | ✅ | |
-| 9 | Trazabilidad requisito → historia → tarea | ✅ | Tabla en `tasks.md` |
-| 10 | Cumplimiento de la Constitución en el plan | ⚠️ | Art. III (pruebas) y VII (seguridad) dependen de la Fase 0 y de D-002 |
+| 8 | Trazabilidad requisito → historia → tarea | ✅ | `tasks.md` |
+| 9 | Cumplimiento de la constitución | ⚠️ | Arts. III, VI, VII y VIII dependen de las Fases 2 a 4 |
+| 10 | Coherencia entre documentos | ✅ | v2.1: Azure + Node.js en todos los artefactos; sin PHP; Supabase solo como prototipo |
 
-## Decisiones cerradas por el PO (2026-10-21)
+## Decisiones cerradas el 2026-11-24
+- **Alojamiento:** Azure (App Service Web Site + Web API, Azure SQL, Blob, Key Vault, Application Insights, Communication Services), según `NovedApp_Infraestructura_Azure.docx`.
+- **Lenguaje:** JavaScript en el Web Site y **Node.js** en el Web API; el lenguaje del código actual no cambia; sin PHP.
+- **Supabase:** fuera del diseño (solo prototipo).
+- **Web Site:** App Service propio (no Static Web Apps). **Correo:** Azure Communication Services.
 
-- Exportación: cualquier usuario, solo lo que ve; administrador y torre exportan todo.
-- La torre de control usa su propio panel con los permisos que le otorgue el administrador.
-- Datos maestros y catálogo heredado de 471 tipos: se entregan en la plantilla de carga masiva antes de las pruebas funcionales.
-- Etiquetar otro actor: listado completo de actores externos a la novedad cuando el tipo no define etiquetables.
-- Metas de éxito: todas las novedades operativas por NovedApp, facilidad de uso, más de 50 usuarios simultáneos.
-- Causas: se cargan con la plantilla; si serán editables en pantalla se decide más adelante.
+## Decisiones funcionales vigentes (noviembre)
+Identidad ERC por sigla y sin nodo; sedes por organización y por usuario; visibilidad por sede; obligatorios terrestres = empresa, placa y conductor; catálogo de 434 tipos de `CAPTURA NOVEDADES V6.19.xlsm`.
 
-## Decisiones cerradas el 2026-10-21 (segunda ronda)
-
-- **CL-001** Identidad: solo cuentas propias de NovedApp.
-- **CL-002** Adjuntos: sí, en Azure Blob Storage.
-- **CL-003** Correo: se incorpora más adelante, cuando se conecte una API para esa función.
-- **D-001** Lenguaje: PHP en el Web API y en el Web Site, sujeto a la prueba de concepto T-002 (plan B: API en .NET).
-
-## Parámetros que se fijan en la migración (no son decisiones abiertas)
-
-Por decisión del PO (2026-10-22): **política de contraseñas**, **límites de adjuntos** y **envío de correo** se definen en el momento de la migración según sus requerimientos; el sistema los trata como configuración (ver plan §Parámetros y tarea T-024).
+## Pendientes de negocio
+1. **D-010** Dominio de correo y quién configura el DNS (SPF, DKIM, DMARC).
+2. **D-011** Visibilidad por empresa (sigla) frente a la regla actual.
+3. **D-012** Producción «mínima» o «según SDD»; región (Brazil South / East US 2); red privada ahora o en segunda fase; suscripción y tenant; dominio y certificado.
+4. Causales obligatorias (P-05) y avisos a compañeros de organización (P-03).
+5. Siglas sin resolver: 28 organizaciones y 45 usuarios (T-018).
 
 ## Por resolver al construir
-
-1. Resultado de la **prueba de concepto T-002** (acceso de PHP a Azure SQL con Managed Identity; si falla, el API pasa a .NET).
-
-## Por verificar (investigación)
-
-- Versiones de PHP/.NET disponibles hoy en App Service Linux (`az webapp list-runtimes --os linux`).
-- Disponibilidad de `pdo_sqlsrv` y ODBC en App Service Linux para PHP.
-- Niveles de plan, costos y retención de copias de Azure SQL.
+- Resultado de la prueba de concepto **T-002** (Node.js → Azure SQL con Managed Identity).
+- Versión LTS de Node.js disponible en App Service Linux (`az webapp list-runtimes --os linux`).

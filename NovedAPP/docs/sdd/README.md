@@ -1,26 +1,33 @@
 # SDD de NovedApp
 
-Paquete de **Spec-Driven Development** reconstruido leyendo el proyecto (v1: PHP + archivos JSON) y alineado con el
-stack objetivo: **Azure App Service (Web Site y Web API, en PHP) + Azure SQL Database + Azure Blob Storage (adjuntos)**.
+Paquete de **Spec-Driven Development** de NovedApp, alineado con el alojamiento en **Azure**: **Azure App Service (Web Site y Web API) + Azure SQL Database + Azure Blob Storage (adjuntos) + Key Vault + Application Insights + Azure Communication Services (correo, diferido)**, con el código en **GitHub**. El lenguaje es **JavaScript**: el Web Site es el sitio actual y el Web API se escribe en **Node.js**. **No hay PHP.**
 
-**Versión 1.3 — 2026-10-22.** Decisiones del PO incorporadas: exportación por visibilidad, panel propio de la torre, carga masiva por plantilla,
-listado completo de actores al etiquetar, metas de éxito, catálogo de causas, **cuentas propias**, **adjuntos en Azure Blob**,
-**envío de correo diferido** y **PHP en Web Site y Web API**. No se encontró un SDD previo dentro del proyecto.
+**Versión 2.1 — 2026-11-24.** Parte de la v1.3 (Azure) y de `NovedApp_Infraestructura_Azure.docx`, y conserva todo lo funcional construido en noviembre en el prototipo:
+
+- Login con usuarios de ERC y **primer filtro por sigla** (empresa o sede). Sin «nodo» de ERC.
+- **Organizaciones con varias sedes** y **sedes con acceso por usuario**; visibilidad y tableros por organización y sedes.
+- **Catálogo de 434 tipos de novedad** (`CAPTURA NOVEDADES V6.19.xlsm`).
+- **Obligatorios terrestres:** empresa (OTT), placa y conductor; el resto opcional.
+- Cédula editable, conductores de ERC, indicadores personales, flujo de estados endurecido.
+
+Supabase y GitHub Pages se usaron solo en el prototipo y **no forman parte del diseño**. El v2.0 (que los adoptaba) fue sustituido por esta versión.
 
 | Artefacto | Qué responde |
 |-----------|--------------|
-| [`constitution.md`](constitution.md) | Principios no negociables y gobierno del stack |
-| [`specs/001-novedapp/spec.md`](specs/001-novedapp/spec.md) | **Qué** hace el sistema y por qué (historias, requisitos, brechas, bitácora de decisiones) |
-| [`specs/001-novedapp/plan.md`](specs/001-novedapp/plan.md) | **Cómo** se migra a Azure (arquitectura, fases, riesgos, estado de las decisiones) |
-| [`specs/001-novedapp/research.md`](specs/001-novedapp/research.md) | Investigación del stack (con lo no confirmado marcado) |
-| [`specs/001-novedapp/data-model.md`](specs/001-novedapp/data-model.md) | Datos actuales (JSON), esquema objetivo en Azure SQL (T-SQL) y mapeo de la plantilla de carga masiva |
-| [`specs/001-novedapp/contracts/api-spec.json`](specs/001-novedapp/contracts/api-spec.json) | Contrato OpenAPI 3.0 del Web API (34 rutas) |
-| [`specs/001-novedapp/tasks.md`](specs/001-novedapp/tasks.md) | Línea base + 55 tareas por fase con trazabilidad |
-| [`specs/001-novedapp/checklists/requirements.md`](specs/001-novedapp/checklists/requirements.md) | Lista de calidad y pendientes |
-| [`../plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx`](../plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx) | **Plantilla de carga masiva** para entregar antes de las pruebas funcionales |
+| [`constitution.md`](constitution.md) | Principios no negociables y gobierno del stack (Azure, Node.js) |
+| [`specs/001-novedapp/spec.md`](specs/001-novedapp/spec.md) | **Qué** hace el sistema (US-001…US-018, requisitos, brechas, bitácora) |
+| [`specs/001-novedapp/plan.md`](specs/001-novedapp/plan.md) | **Cómo** se lleva a Azure (arquitectura, decisiones D-001…D-012, fases, riesgos) |
+| [`specs/001-novedapp/infraestructura.md`](specs/001-novedapp/infraestructura.md) | Recursos por ambiente, red, CI/CD con GitHub, correo, **costos** y orden de aprovisionamiento |
+| [`specs/001-novedapp/research.md`](specs/001-novedapp/research.md) | Investigación de Azure App Service, Azure SQL y acceso desde Node.js (lo no confirmado, marcado) |
+| [`specs/001-novedapp/data-model.md`](specs/001-novedapp/data-model.md) | Modelo funcional, esquema Azure SQL (T-SQL) con sedes/sigla/cédula/cola de correo y mapeo de migración |
+| [`specs/001-novedapp/contracts/api-spec.json`](specs/001-novedapp/contracts/api-spec.json) | Contrato OpenAPI 3.0 del Web API (por ampliar con sedes, cédula y login ERC) |
+| [`specs/001-novedapp/tasks.md`](specs/001-novedapp/tasks.md) | Línea base construida + tareas por fase con trazabilidad |
+| [`specs/001-novedapp/checklists/requirements.md`](specs/001-novedapp/checklists/requirements.md) | Lista de calidad, decisiones y pendientes |
+| [`../plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx`](../plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx) | Plantilla de carga masiva (alternativa a los cargadores de `tools/`) |
 
 ## Parámetros que se fijan en la migración
-Política de contraseñas, límites de adjuntos e integración de correo son **parámetros de configuración** que se definen al migrar, según sus requerimientos (decisión del PO, 2026-10-22). El diseño los lee de configuración y deja el correo detrás de una interfaz, para que no haya cambios grandes al conectar APIs luego.
+Política de contraseñas, límites de adjuntos e integración de correo son **parámetros de configuración** (decisión del PO, 2026-10-22), guardados en la tabla `Configuracion` y leídos desde el Web API.
 
-## Por resolver al construir
-- **Prueba de concepto T-002**: acceso de PHP a Azure SQL con Managed Identity (si falla, el API pasa a .NET).
+## Por resolver
+- **T-002:** prueba de concepto Node.js → Azure SQL con Managed Identity (plan B: API en .NET 8).
+- **D-010 a D-012:** correo y DNS, producción mínima o «según SDD», región y red privada (ver `infraestructura.md` §13).

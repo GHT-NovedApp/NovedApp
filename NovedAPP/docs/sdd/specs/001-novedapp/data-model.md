@@ -1,7 +1,8 @@
-<!-- SDD Artifact | Version: 1.3 | Phase: Plan | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Plan | Updated: 2026-11-24 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
-  v1.0 - Estructuras actuales (JSON/PHP) leídas del código + esquema objetivo para Azure SQL Database.
+  v2.1 - Azure SQL vuelve a ser el repositorio vigente: sección 0 (modelo funcional del prototipo), B ampliada con sedes, sigla, cédula, origen ERC y cola de correo; se elimina la sección del almacén JSON del v1.
+  v1.0 - Estructuras actuales (JSON del v1) leídas del código + esquema objetivo para Azure SQL Database.
   v1.1 - Catálogo central de Causa (+ TipoNovedad_Causa) y mapeo hoja-por-hoja de la plantilla de carga masiva.
   v1.2 - Cuentas propias (ClaveHash obligatorio, sin EntraObjectId) y adjuntos en Azure Blob.
   v1.3 - Tabla Configuracion para los parámetros que se fijan en la migración (contraseñas, adjuntos, correo).
@@ -9,40 +10,25 @@
 
 # Modelo de Datos
 
-Este documento tiene dos partes: **(A)** cómo se guardan hoy los datos y **(B)** el esquema objetivo en
-**Azure SQL Database**, con el mapeo de migración.
+> **v2.1.** Repositorio vigente: **Azure SQL Database** (sección B). La sección 0 describe el modelo funcional tal como lo usa el prototipo en JavaScript (`store.js`) y es la fuente para el mapeo de migración. La plantilla de carga masiva (sección C) sigue disponible.
+
+## 0. Modelo funcional (prototipo en JavaScript)
+
+**Organización** `{id, tipo_actor, nombre, ubicacion, activo, sigla, sedes: [{codigo, nombre, activa}], editada}`. La `sigla` y los `codigo` de sede son únicos entre organizaciones; `ubicacion` queda vacía (no se usa el nodo de ERC).
+
+**Usuario** `{usuario, nombre, rol_organizacional, tipo_actor, organizacion, permiso, puede_parametrizar, activo, cedula, sedes: [codigo…] (vacío = todas, incluso futuras), correo, telefono, hash de clave}`. La sigla de sesión sale del prefijo del usuario (`SIGLA-nombre`), salvo cuentas propias (sin sigla).
+
+**Tipo de novedad** (catálogo de 434) `{titulo, eje, tipo_cls, subtipo, tipo_operacion[], tipologia, descripcion, requiere_respuesta, requiere_adjunto, involucra_terrestre/vuelo/tiempos, notificar_admin, notificar_torre, actores_reportantes[], actores_respondentes[], actores_etiquetables[], causales[], campos_grupo{grupo:[campos]}, campos[], info_necesaria[], adjuntar_texto, activo, creado_por}`. `creado_por = «catalogo V6.19»` marca los generados (se reemplazan al regenerar; editar los vuelve propios). Para el grupo terrestre solo `ott, placa, conductor` son obligatorios.
+
+**Novedad** `{id NOV-AAAAMMDD-NNN (numeración por día), tipo_novedad, tipologia, tipo_operacion[], tipo_actor_reportante, organizacion, sede, sede_nombre, usuario_reportante, estado (abierta · en_gestion · resuelta · reporte), fecha_creacion, fecha_despacho, hora_despacho, causal, datos{}, respondentes[], respondentes_usuarios[], destinatarios[] {usuario, nombre, actor, organizacion, correo, principal, externo}, hilo[] {autor, nombre, fecha, tipo (reporte|respuesta|replica|cierre), mensaje, adjuntos[]}, resuelto_por, fecha_resolucion, updated_at}`.
+
+**Datos de origen para la migración** (no secretos, se versionan): `site/data/catalogo.js` (434 tipos), `site/data/sedes.js` (36 empresas, 75 sedes). **Con información sensible** (ignorados por git, no se suben): `site/data/erc.local.js`, `tools/erc/usuarios*.json` (469 usuarios de ERC; contraseñas en texto plano en el origen).
+
+**Regla de visibilidad** (`novedad_visible_para`; en Azure la aplica el Web API en el `WHERE`): ver_todas · reportante · etiquetado por nombre · alcance de organización limitado por sedes · gestor por actor (solo sin restricción de sedes y sin destinatario de otra organización).
 
 ---
 
-## A. Estado actual (v1)
-
-| Dominio | Archivo | Registros hoy | Clave | Campos |
-|---------|---------|---------------|-------|--------|
-| Usuarios | `storage/usuarios.json` | 26 | nombre de usuario | `nombre`, `perfil`, `rol_organizacional`, `tipo_actor`, `organizacion`, `activo`, `puede_parametrizar`, `fecha_creacion`, `password` (texto, cuentas sembradas) **o** `password_hash` |
-| Organizaciones | `storage/organizaciones.json` | 1 047 | `id` | `tipo_actor`, `nombre`, `ubicacion`, `activo` |
-| Tipos de operación | `storage/tipos_operacion.json` | 3 | `id` | `codigo`, `clave` (estable), `nombre`, `descripcion`, `estado`, `fecha_creacion` |
-| Tipologías | `storage/tipologias.json` | 6 | `id` | `codigo` (estable), `nombre`, `descripcion`, `estado`, `fecha_creacion` |
-| Tipos de novedad | `storage/novedades_custom.json` | 7 | `titulo` | ver abajo |
-| Novedades | `storage/novedades.json` | 21 | `id` (`NOV-AAAAMMDD-NNN`) | ver abajo |
-| Notificaciones | `storage/notificaciones.json` | por usuario | usuario → lista | `novedad_id`, `tipo_novedad`, `organizacion`, `fecha`, `leida` |
-| Datos de ejemplo | `data/novedades_ejemplo.php` | 12 | — | **No migrar** (G-6) |
-| Actores / operaciones | `data/actores*.php`, `data/taxonomia.php` | — | — | Actores por operación; árbol Eje → Tipo → Subtipo |
-| Catálogo heredado | `data/novedades.php`, `respondentes.php`, `permisos_respondentes.php` | 471 tipos | — | No se ofrece en el formulario; **no migrar** salvo decisión del PO |
-
-**Tipo de novedad (catálogo)** — campos: `titulo`, `eje`, `tipo_cls`, `subtipo`, `tipo_operacion[]`, `tipologia` (una sola), `descripcion`, `requiere_respuesta`, `requiere_adjunto`, `involucra_terrestre`,
-`involucra_vuelo`, `involucra_tiempos`, `notificar_admin`, `notificar_torre`, `actores_reportantes[]`,
-`actores_respondentes[]`, `actores_etiquetables[]`, `causales[]`, `campos_grupo{grupo:[campos]}`, `campos[]`,
-`info_necesaria[]`, `activo`, `creado_por`, `fecha_creacion`.
-
-**Novedad** — campos: `id`, `tipo_novedad`, `tipologia`, `tipo_operacion[]`, `tipo_actor_reportante`,
-`organizacion`, `usuario_reportante`, `estado` (`abierta` · `en_gestion` · `resuelta` · `reporte`), `fecha_creacion`,
-`fecha_despacho`, `hora_despacho`, `causal`, `datos{}` (clave-valor libre: EXP ID, OTT, Placa…), `respondentes[]` (actores),
-`respondentes_usuarios[]`, `destinatarios[]` (usuario, nombre, actor, organización, correo, principal, externo),
-`hilo[]` (`autor`, `nombre`, `fecha`, `tipo`, `mensaje`, `adjuntos[]`), `resuelto_por`, `fecha_resolucion`, `updated_at`.
-
----
-
-## B. Esquema objetivo — Azure SQL Database
+## B. Esquema en Azure SQL Database (vigente)
 
 Convenciones: esquema `dbo`; claves de negocio estables conservadas (`Usuario.NombreUsuario`,
 `TipoOperacion.Clave`, `Tipologia.Codigo`); `datetime2` en UTC; borrado lógico mediante `Activo`/`Estado` salvo donde se indica.
@@ -263,6 +249,58 @@ CREATE TABLE dbo.Auditoria (                         -- FR-048
 );
 ```
 
+### Ampliaciones v2.1 (sigla, sedes, cédula, origen ERC, cola de correo)
+
+```sql
+-- Organizaciones con sigla y sedes
+ALTER TABLE dbo.Organizacion ADD Sigla NVARCHAR(20) NULL, Editada BIT NOT NULL CONSTRAINT DF_Org_Editada DEFAULT (0);
+CREATE UNIQUE INDEX UQ_Org_Sigla ON dbo.Organizacion (Sigla) WHERE Sigla IS NOT NULL;
+
+CREATE TABLE dbo.Sede (
+  Codigo         NVARCHAR(20)  NOT NULL CONSTRAINT PK_Sede PRIMARY KEY,          -- único entre organizaciones
+  OrganizacionId INT           NOT NULL CONSTRAINT FK_Sede_Org REFERENCES dbo.Organizacion(Id),
+  Nombre         NVARCHAR(120) NOT NULL,
+  Activa         BIT           NOT NULL CONSTRAINT DF_Sede_Activa DEFAULT (1)
+);
+
+-- Usuarios: cédula, sigla, contacto, origen y sedes con acceso
+ALTER TABLE dbo.Usuario ADD
+  Cedula   NVARCHAR(20)  NULL,
+  Sigla    NVARCHAR(20)  NULL,                 -- prefijo SIGLA-nombre; NULL en cuentas propias (admin, torre, demostración)
+  Correo   NVARCHAR(200) NULL,
+  Telefono NVARCHAR(30)  NULL,
+  Origen   VARCHAR(10)   NOT NULL CONSTRAINT DF_Usr_Origen DEFAULT ('propio') CONSTRAINT CK_Usr_Origen CHECK (Origen IN ('propio','erc'));
+ALTER TABLE dbo.Usuario ALTER COLUMN ClaveHash NVARCHAR(255) NULL;                -- NULL permitido solo si Origen = 'erc' y el login se valida contra ERC
+ALTER TABLE dbo.Usuario ADD CONSTRAINT CK_Usr_Clave CHECK (Origen = 'erc' OR ClaveHash IS NOT NULL);
+
+CREATE TABLE dbo.Usuario_Sede (                -- sin filas = todas las sedes de su organización (incluso futuras)
+  NombreUsuario NVARCHAR(30) NOT NULL CONSTRAINT FK_US_Usr  REFERENCES dbo.Usuario(NombreUsuario),
+  SedeCodigo    NVARCHAR(20) NOT NULL CONSTRAINT FK_US_Sede REFERENCES dbo.Sede(Codigo),
+  CONSTRAINT PK_Usuario_Sede PRIMARY KEY (NombreUsuario, SedeCodigo)
+);
+
+-- Novedad: sede donde ocurre; tipo de novedad: qué adjuntar y origen del catálogo
+ALTER TABLE dbo.Novedad ADD SedeCodigo NVARCHAR(20) NULL CONSTRAINT FK_Nov_Sede REFERENCES dbo.Sede(Codigo), SedeNombre NVARCHAR(120) NULL;
+ALTER TABLE dbo.TipoNovedad ADD AdjuntarTexto NVARCHAR(500) NULL, Origen NVARCHAR(40) NULL;   -- Origen = 'catalogo V6.19' en los generados
+
+-- Cola de correo (diferido; el WebJob del Web API la despacha con Azure Communication Services)
+CREATE TABLE dbo.CorreoPendiente (
+  Id           BIGINT IDENTITY(1,1) PRIMARY KEY,
+  NovedadId    NVARCHAR(24)  NULL REFERENCES dbo.Novedad(Id),
+  Destinatario NVARCHAR(200) NOT NULL,
+  Asunto       NVARCHAR(200) NOT NULL,
+  Cuerpo       NVARCHAR(MAX) NOT NULL,
+  Estado       VARCHAR(10)   NOT NULL DEFAULT 'pendiente' CHECK (Estado IN ('pendiente','enviado','fallido')),
+  Intentos     SMALLINT      NOT NULL DEFAULT (0),
+  Causa        NVARCHAR(400) NULL,
+  Creado       DATETIME2     NOT NULL DEFAULT (SYSUTCDATETIME()),
+  Enviado      DATETIME2     NULL
+);
+CREATE INDEX IX_Correo_Estado ON dbo.CorreoPendiente (Estado, Creado);
+CREATE INDEX IX_Sede_Org      ON dbo.Sede (OrganizacionId) INCLUDE (Nombre, Activa);
+CREATE INDEX IX_Nov_Sede      ON dbo.Novedad (SedeCodigo, Estado);
+```
+
 ### Configuración del sistema (parámetros fijados en la migración)
 
 ```sql
@@ -303,19 +341,20 @@ CREATE INDEX IX_TipoNovTip_Tipologia   ON dbo.TipoNovedad_Tipologia (TipologiaId
 - **Regla Terrestre/OTT:** si `TipoNovedad.InvolucraTerrestre = 1` y algún `Novedad_Destinatario` (no externo) pertenece a `OTT` u `OTT_TERCEROS`
   (según `Usuario.TipoActor`, no según lo enviado por el cliente), todos los campos de `TipoNovedad_CampoGrupo` del grupo `terrestre` son obligatorios.
 - Un usuario no-administrador no puede asignar `administrador`/`torre_control` ni editar cuentas con esos permisos.
-- La visibilidad por perfil se resuelve **en la consulta** (`WHERE`) según `Permiso`, `TipoActor`, `Usuario` y destinatarios.
+- La visibilidad por perfil se resuelve **en la consulta** (`WHERE`) según `Permiso`, `TipoActor`, `Usuario`, destinatarios y **sedes** (`Usuario_Sede`: sin filas = todas).
+- `Sede.Codigo` y `Organizacion.Sigla` son únicos entre organizaciones; los usuarios con `Origen = 'erc'` llevan su `Sigla` (prefijo del usuario) y solo se filtra por sigla a quien la tiene.
+- Datos terrestres: son obligatorios solo `ott`, `placa` y `conductor`; el resto de `TipoNovedad_CampoGrupo` del grupo terrestre es opcional.
 
-### Mapeo de migración
+### Mapeo de migración (prototipo → Azure SQL)
 
 | Origen | Destino | Notas |
 |--------|---------|-------|
-| `storage/usuarios.json` | `Usuario` | `password` en texto → generar `ClaveHash`/forzar cambio; mapear `organizacion` (texto) → `OrganizacionId` |
-| `storage/organizaciones.json` | `Organizacion` (+ `TipoActor` derivados) | Conservar `id` como referencia de migración |
-| `storage/tipos_operacion.json`, `tipologias.json` | `TipoOperacion`, `Tipologia` | Conservar `clave` / `codigo` |
-| `storage/novedades_custom.json` | `TipoNovedad` + tablas de relación (`_Operacion`, `_Tipologia`, `_Actor`, `Causa`/`_Causa`, `_CampoGrupo`, `_InfoNecesaria`, `_CampoPersonalizado`) | `tipologias[]` ← o `[tipologia]` si es formato antiguo; `causales[]` (texto) → filas de `Causa` + `TipoNovedad_Causa` |
-| `storage/novedades.json` | `Novedad` + `Novedad_Tipologia`, `_DatoEvento`, `_Destinatario`, `_Mensaje` | `datos{}` → filas clave-valor; el primer mensaje del hilo es el reporte |
-| `storage/notificaciones.json` | `Notificacion` | Filtrar notificaciones de novedades inexistentes |
-| `data/novedades_ejemplo.php` | — | **No migrar** (G-6) |
+| `site/data/catalogo.js` (434 tipos) | `TipoNovedad` + tablas de relación (`_Operacion`, `_Tipologia`, `_Actor`, `Causa`/`_Causa`, `_CampoGrupo`, `_InfoNecesaria`) | Cargador en `tools/carga/`; `Origen = 'catalogo V6.19'` |
+| `site/data/sedes.js` (36 empresas, 75 sedes) | `Organizacion.Sigla` + `Sede` | Crea las organizaciones que falten; 28 «(por asignar)» se resuelven con el PO |
+| `tools/erc/usuarios*.json` (469 usuarios, **no se sube**) | `Usuario` (`Origen='erc'`, `Sigla`) | Cargar con hash Argon2id; nunca guardar el texto plano; luego login contra ERC |
+| Cuentas propias (admin, torre, demostración) | `Usuario` (`Origen='propio'`) | Claves nuevas; no llevan credenciales de demostración |
+| `site/data/seed.js` | `TipoActor`, `TipoOperacion`, `Tipologia`, `Organizacion` | Catálogos iniciales |
+| Novedades y notificaciones de prueba del prototipo | `Novedad` + `_Destinatario`, `_Mensaje`, `_DatoEvento`, `Notificacion` | Solo si el PO quiere conservar el historial de prueba |
 
 ---
 
@@ -331,7 +370,7 @@ Archivo: `docs/plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx`. Una hoja p
 | `TipoOperacion` | `TipoOperacion` | `Clave` | Precargadas Exportación, Importación y MVCS |
 | `Tipologia` | `Tipologia` | `Codigo` | Precargadas las 6 actuales |
 | `Causa` | `Causa` | `Nombre` | Catálogo central; editable en pantalla solo si el PO lo decide más adelante |
-| `TipoNovedad` | `TipoNovedad` | `Titulo` | Admite los 471 tipos del catálogo heredado |
+| `TipoNovedad` | `TipoNovedad` | `Titulo` | Admite los 434 tipos del catálogo V6.19 |
 | `TN_Operacion` | `TipoNovedad_Operacion` | `Titulo + ClaveOperacion` | |
 | `TN_Tipologia` | `TipoNovedad_Tipologia` | `Titulo + CodigoTipologia` | `tipologia` |
 | `TN_Actor` | `TipoNovedad_Actor` | `Titulo + TipoActor + Rol` | `Rol`: reporta · responde · etiqueta |

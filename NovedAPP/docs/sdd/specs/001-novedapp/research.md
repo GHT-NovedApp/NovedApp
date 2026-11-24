@@ -1,7 +1,8 @@
-<!-- SDD Artifact | Version: 1.0 | Phase: Plan | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Plan | Updated: 2026-11-24 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
-  v1.0 - Investigación del stack objetivo. Las afirmaciones no confirmadas con documentación oficial se marcan "POR VERIFICAR".
+  v1.0 - Investigación del stack objetivo. Lo no confirmado con documentación oficial se marca "POR VERIFICAR".
+  v2.1 - Vuelve a ser vigente (Azure). Se retira todo lo de PHP; el acceso a Azure SQL se investiga desde Node.js.
 -->
 
 # Investigación del Stack: Azure App Service + Azure SQL Database
@@ -17,8 +18,8 @@
 | Dos aplicaciones | Web Site y Web API se despliegan como dos *Web Apps* (pueden compartir un App Service Plan en dev/test) | Decisión del plan |
 | Slots de despliegue | Los planes Standard o superiores ofrecen slots (*staging*) para despliegue sin interrupción | POR VERIFICAR el nivel mínimo vigente |
 | Runtimes disponibles en Linux | Comando oficial para listarlos: `az webapp list-runtimes --os linux` | Ejecutar en Fase 0 |
-| ASP.NET Core | Se configura con `DOTNETCORE\|8.0` (ejemplo de la documentación). La disponibilidad de versiones más nuevas se confirma con el comando anterior | POR VERIFICAR para versiones > 8 |
-| PHP | Es un runtime soportado de App Service; **qué versiones exactas (8.2/8.3/8.4) están disponibles hoy no se pudo confirmar** | POR VERIFICAR con `az webapp list-runtimes --os linux` |
+| ASP.NET Core (solo plan B) | Se configura con `DOTNETCORE\|8.0` (ejemplo de la documentación). La disponibilidad de versiones más nuevas se confirma con el comando anterior | POR VERIFICAR para versiones > 8 |
+| Node.js | Es un runtime soportado de App Service en Linux; **qué versiones LTS exactas están disponibles hoy no se pudo confirmar** | POR VERIFICAR con `az webapp list-runtimes --os linux` |
 | Salud | App Service permite configurar una ruta de *health check* | Usar `/health` |
 
 ## 2. Azure SQL Database
@@ -30,21 +31,21 @@
 | Firewall / red | Para producción se recomienda acceso privado (VNet integration + Private Endpoint) y cerrar el acceso público | Recomendación; POR VERIFICAR costo |
 | Respaldo / recuperación | Azure SQL ofrece copias automáticas y restauración a un punto en el tiempo; ajustar retención según política | POR VERIFICAR retención por defecto |
 
-## 3. Acceso a Azure SQL desde PHP (si D-001 = PHP)
+## 3. Acceso a Azure SQL desde Node.js (D-001 = JavaScript/Node.js)
 
 | Tema | Hallazgo | Estado |
 |------|----------|--------|
-| Driver | Microsoft Drivers for PHP for SQL Server (`sqlsrv` / `pdo_sqlsrv`) sobre Microsoft ODBC Driver | Estándar |
-| Managed Identity | El driver acepta `Authentication = ActiveDirectoryMsi` y, en ese modo, **no** se usan `UID`/`PWD`. Requiere ODBC Driver ≥ 17.3.1.1 | Documentado por Microsoft |
-| Disponibilidad en App Service Linux | Una guía de terceros indica que las imágenes de PHP para App Service Linux (8.1+) traen ODBC 17 y 18, pero **no se confirmó** que `pdo_sqlsrv` venga habilitado ni para qué versión de PHP | **POR VERIFICAR (prueba de concepto en Fase 0)** |
-| Plan B | Si el driver no está disponible o es frágil, usar el API en ASP.NET Core (Microsoft.Data.SqlClient con `Authentication=Active Directory Default`) y dejar el Web Site en PHP consumiendo el API (opción B de D-001) | Criterio de decisión de D-001 |
+| Driver | Paquete `mssql` sobre el driver `tedious` (JavaScript puro): no requiere driver nativo ni ODBC en App Service Linux | POR VERIFICAR versiones vigentes |
+| Managed Identity | `tedious`/`mssql` soportan autenticación Microsoft Entra (`azure-active-directory-default`, `azure-active-directory-msi-app-service`) y, en ese modo, **no** se usan usuario ni contraseña | POR VERIFICAR con la versión elegida |
+| Consultas | Parametrizadas siempre (`request.input(...)`); transacciones con `sql.Transaction` para operaciones compuestas | Buena práctica |
+| Hash de contraseñas | `argon2` (Argon2id) para las cuentas propias | Estándar |
+| Plan B | Solo si la prueba falla: API en ASP.NET Core (`Microsoft.Data.SqlClient`, `Authentication=Active Directory Default`), manteniendo el Web Site en JavaScript | Criterio de decisión de D-001 |
 
-**Prueba de concepto requerida (T-002):** una Web App PHP mínima que (1) lea la identidad administrada, (2) abra una conexión
-a una base de pruebas con `ActiveDirectoryMsi`, (3) ejecute un `SELECT` y un `INSERT` parametrizados. Si falla, se activa el plan B.
+**Prueba de concepto requerida (T-002):** una Web App Node.js mínima que (1) obtenga la identidad administrada, (2) abra una conexión a una base de pruebas con Entra/Managed Identity, (3) ejecute un `SELECT` y un `INSERT` parametrizados. Si falla, se activa el plan B.
 
 ## 4. Identidad de usuarios (D-002 — decidido: cuentas propias)
 
-> **Decisión del PO (2026-10-21):** solo cuentas propias de NovedApp en Azure SQL. Las demás opciones se conservan como referencia. Hace falta definir la política de contraseñas.
+> **Decisión del PO (2026-10-21):** solo cuentas propias de NovedApp en Azure SQL. Las demás opciones se conservan como referencia. La política de contraseñas es un parámetro que se fija en la migración.
 
 | Opción | Cuándo conviene | Consideraciones |
 |--------|-----------------|-----------------|
@@ -70,7 +71,5 @@ a una base de pruebas con `ActiveDirectoryMsi`, (3) ejecute un `SELECT` y un `IN
 ## 7. Fuentes consultadas
 
 - [Configure an ASP.NET Core app for Azure App Service (Microsoft Learn)](https://learn.microsoft.com/en-us/AZURE/app-service/configure-language-dotnetcore)
-- [Connect Using Microsoft Entra authentication — Drivers for PHP for SQL Server (Microsoft Learn)](https://learn.microsoft.com/sk-sk/sql/connect/php/azure-active-directory?view=sql-server-2016) *(página versionada para SQL Server 2016: puede estar desactualizada)*
 - [Tutorial: conectar con identidad administrada a Azure SQL desde App Service (Microsoft Docs en GitHub)](https://github.com/MicrosoftDocs/azure-docs/blob/main/articles/app-service/tutorial-connect-msi-sql-database.md)
-- [Acceso a Azure SQL con identidad administrada en PHP en App Service (guía de terceros)](https://app-pack.telkomuniversity.ac.id/?p=451598)
 - [Service Connector: integrar SQL Database (Microsoft Learn)](https://learn.microsoft.com/en-us/azure/service-connector/how-to-integrate-sql-database)

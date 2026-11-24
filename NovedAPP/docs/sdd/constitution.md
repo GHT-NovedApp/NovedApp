@@ -1,152 +1,110 @@
-<!-- SDD Artifact | Version: 1.3 | Phase: Constitution | Updated: 2026-10-21 -->
+<!-- SDD Artifact | Version: 2.1 | Phase: Constitution | Updated: 2026-11-24 -->
 <!-- Project: NovedApp -->
 <!-- Change Log:
-  v1.0 - Reconstrucción desde el código existente (v1 PHP/JSON) + stack objetivo indicado por el PO:
-         Azure App Service (Web Site, Web API) y Azure SQL Database.
-  v1.1 - Meta de concurrencia (> 50 usuarios) y política de contraseñas pendiente.
-  v1.2 - Decisiones del PO: cuentas propias (CL-001), adjuntos en Azure Blob (CL-002), correo diferido (CL-003), PHP en Web Site y Web API (D-001).
-  v1.3 - Política de contraseñas, límites de adjuntos e integración de correo pasan a ser parámetros de configuración que se fijan en la migración (Art. II y IV).
+  v1.0-1.3 - Constitución para Azure App Service + Azure SQL (con PHP).
+  v2.0 - (no vigente) Se había adoptado Supabase; se revierte.
+  v2.1 - Alojamiento en Azure como en la v1.3 y en NovedApp_Infraestructura_Azure.docx. Lenguaje: JavaScript en el Web Site y Node.js en el Web API (sin PHP).
+         Se incorporan los acuerdos funcionales de noviembre: identidad ERC por sigla, sedes, obligatorios terrestres mínimos (enmienda 6).
 -->
 
 # Constitución del Proyecto: NovedApp
 
 ## Preámbulo
 
-NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo** de GHT para la cadena
-de exportación/importación (fincas, CEDI, agencias de carga, transportadores, torre de control).
-Toda especificación, plan, tarea e implementación DEBE cumplir estos artículos. Las excepciones se
-documentan en la sección *Complexity Tracking* del plan.
+NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo** de GHT para la cadena de exportación/importación (fincas, CEDI, agencias de carga, transportadores, torre de control). Toda especificación, plan, tarea e implementación DEBE cumplir estos artículos. Las excepciones se documentan en el *Seguimiento de complejidad* del plan.
 
-> **Nota de origen.** Los artículos marcados con ✔ ya se cumplen en el código actual (v1). Los marcados
-> con ➜ son metas del stack objetivo (Azure) y se materializan en `plan.md` y `tasks.md`.
-> Los umbrales numéricos marcados con ⚠ son **propuestas** pendientes de confirmación por el PO.
+> **Nota de origen.** ✔ = ya se cumple en el prototipo actual (sitio en JavaScript). ➜ = meta del stack Azure, que se materializa en `plan.md` y `tasks.md`. ⚠ = propuesta pendiente de confirmar con el PO.
 
 ---
 
 ## Artículo I: Modularidad
-
-Cada capacidad nace como módulo con fronteras claras; ninguna pantalla accede a archivos o tablas de otro
-dominio sin pasar por su módulo.
-
-- ✔ v1 ya separa persistencia por dominio: `usuarios_store`, `organizaciones_store`, `tipos_operacion`,
-  `tipologias`, `storage` (novedades/notificaciones), `auth`, `parametrizacion`.
-- ➜ En Azure: **Web Site** (presentación) y **Web API** (reglas de negocio y acceso a datos) son
-  aplicaciones separadas. El Web Site NO consulta Azure SQL directamente.
-- ➜ El Web API se organiza por dominio: Identidad, Catálogos, Novedades, Notificaciones, Reportes.
+- ✔ El front separa reglas y persistencia (`js/store.js`), sesión (`js/auth.js`), enrutador (`js/app.js`) y una pantalla por archivo (`js/pages/`). Los datos oficiales se generan con herramientas versionadas en `tools/` (`erc`, `catalogo`, `sedes`).
+- ➜ En Azure: **Web Site** (presentación) y **Web API** (reglas de negocio y acceso a datos) son aplicaciones separadas. El Web Site NO consulta Azure SQL directamente.
+- ➜ El Web API se organiza por dominio: Identidad, Catálogos, Organizaciones y sedes, Novedades, Notificaciones, Correo, Reportes.
+- ➜ Las reglas puras (visibilidad por sede, transiciones de estado, obligatorios terrestres) se escriben **una sola vez en JavaScript** y se comparten entre el prototipo y el Web API para que no diverjan.
 
 ## Artículo II: Contratos primero
-
-- ➜ Todo endpoint se define en `contracts/api-spec.json` (OpenAPI 3.0) **antes** de implementarse.
-- ➜ Los cambios que rompen compatibilidad se versionan (`/api/v1`, `/api/v2`).
-- ➜ Las integraciones externas (envío de correo, almacenamiento de adjuntos) se consumen detrás de una **interfaz propia**; así, conectar una API más adelante es cambiar una implementación, no el sistema.
-- ✔ Los identificadores estables que guardan las novedades (`clave` de tipo de operación, `codigo` de tipología,
-  nombre de usuario) son parte del contrato de datos: no se renombran si hay historial.
+- ➜ Todo endpoint se define en `contracts/api-spec.json` (OpenAPI 3.0) **antes** de implementarse; los cambios que rompen compatibilidad se versionan (`/api/v1`, `/api/v2`).
+- ➜ Las integraciones externas (correo, ERC, almacenamiento de adjuntos) se consumen detrás de una **interfaz propia**; conectar o cambiar un proveedor es cambiar una implementación, no el sistema.
+- ✔ Los identificadores estables (`clave` de operación, `codigo` de tipología, nombre de usuario, `codigo` de sede, `sigla` de organización) son parte del contrato de datos: no se renombran si hay historial.
 
 ## Artículo III: Pruebas
-
 - ➜ Pruebas unitarias de reglas de negocio ⚠ cobertura mínima **70 %** en el Web API.
-- ➜ Pruebas de integración contra una Azure SQL de pruebas (o contenedor SQL Server) para cada repositorio.
+- ➜ Pruebas de integración contra una Azure SQL de pruebas (o contenedor SQL Server) para cada repositorio, incluida la visibilidad por sedes con distintos perfiles.
 - ➜ Pruebas E2E de los flujos críticos: login, registrar novedad, responder/replicar/resolver, parametrizar.
 - ➜ Ningún PR se fusiona con pruebas en rojo ni con regresiones de reglas de permisos.
-- Deuda actual: la v1 no tiene pruebas automatizadas; se verificó manualmente (ver `tasks.md`, Fase 0).
+- Deuda actual: el prototipo se verificó a mano en el navegador; no hay suite automática (tarea T-007).
 
 ## Artículo IV: Configuración y secretos
-
-- ➜ Nada de cadenas de conexión, claves o contraseñas en el repositorio. Configuración en **App Settings**
-  de cada App Service; secretos en **Azure Key Vault** (referencias desde App Settings).
+- ➜ Nada de cadenas de conexión, claves ni contraseñas en el repositorio. Configuración en **App Settings**; secretos en **Azure Key Vault** (referencias desde App Settings), incluido el **token de solo lectura de ERC**.
 - ➜ Acceso a Azure SQL con **Managed Identity** (Microsoft Entra ID), sin usuario/contraseña de base de datos.
-- ➜ **Parámetros de negocio configurables** (decisión del PO, 2026-10-22): la **política de contraseñas** (largo, complejidad, caducidad, intentos y bloqueo, recuperación), los **límites de adjuntos** (tipos, tamaño, cantidad, retención) y la **integración de correo** (proveedor, remitente, habilitada o no) no se escriben en el código. Viven en configuración, se leen desde el API y se fijan en el momento de la migración según sus requerimientos.
-- ✔ En v1 la configuración está embebida en archivos de `data/` (semillas) → se elimina en la migración.
+- ➜ GitHub se autentica en Azure con **federación OIDC**; no se guardan credenciales en GitHub.
+- ➜ **Parámetros configurables** (decisión del PO, 2026-10-22): política de contraseñas, límites de adjuntos e integración de correo no se escriben en el código; viven en la tabla `Configuracion` y se leen desde el API. Valores de referencia: contraseña mínima 6; adjuntos jpg/png/pdf/xlsx/docx de 10 MB; correo deshabilitado hasta que el PO lo active.
+- ✔ Ignorados por git: `site/data/erc.local.js`, `tools/erc/usuarios*.json`, `.env`, `storage/*.json`.
 
 ## Artículo V: Manejo de errores
-
-- ➜ El Web API responde errores con un formato único (`application/problem+json`, RFC 9457) con código, mensaje
-  accionable y `traceId`.
-- ✔ Mensajes de usuario en español, que nombran el problema y la acción de recuperación (patrón ya aplicado en
-  Parametrización: "Ya existe una tipología con la sigla SEG").
-- Los errores internos NO exponen trazas, rutas ni consultas.
+- ➜ El Web API responde errores con `application/problem+json` (RFC 9457): código, mensaje accionable y `traceId`.
+- ✔ Mensajes de usuario en español que nombran el problema y la acción de recuperación; errores de formulario **en línea**, sin `alert()`; el modal no se cierra mientras falten datos.
+- ✔ Los errores internos no exponen trazas, rutas ni consultas; el login responde con un mensaje genérico.
 
 ## Artículo VI: Observabilidad
-
-- ➜ **Application Insights** en Web Site y Web API: logs estructurados, trazas distribuidas (correlación por `traceId`),
-  métricas de disponibilidad y tiempos.
-- ➜ Endpoint `/health` (liveness) y `/health/ready` (incluye comprobación de Azure SQL).
-- ➜ Alertas: disponibilidad < 99 %, errores 5xx > 2 % en 5 min, latencia p95 > 1 s ⚠.
-- ➜ **Auditoría de negocio**: quién creó/modificó usuarios, permisos, catálogos y estados de novedades
-  (hoy no existe).
+- ➜ **Application Insights** en Web Site y Web API: logs estructurados, trazas con `traceId`, métricas de disponibilidad y tiempos.
+- ➜ `/health` (liveness) y `/health/ready` (incluye Azure SQL).
+- ➜ Alertas: disponibilidad < 99 %, errores 5xx > 2 % en 5 min, latencia p95 > 1 s ⚠; alertas de presupuesto en la suscripción.
+- ➜ **Auditoría de negocio**: quién creó/modificó usuarios, permisos, catálogos, sedes y estados de novedades (hoy no existe).
 
 ## Artículo VII: Seguridad
-
-- ➜ **Autenticación:** **cuentas propias de NovedApp** guardadas en Azure SQL (decisión del PO, CL-001): usuario y contraseña con **hash fuerte** (Argon2id o PBKDF2), nunca en texto plano. Sin SSO por ahora.
-  Cada contraseña se guarda solo como hash; las claves iniciales de la carga masiva se cifran al importarlas.
-  La **política de contraseñas** (largo, complejidad, caducidad, intentos, bloqueo, recuperación) es un **parámetro de configuración** que se fija en la migración (ver Art. IV).
-- ✔ **Autorización (RBAC)** con cuatro permisos del sistema: `administrador`, `torre_control`
-  (+ bandera `puede_parametrizar` otorgada por un administrador), `gestor`, `reportante`.
-  La autorización se valida **en el servidor** en cada petición (ya implementado en `verificar_sesion`).
-- ➜ Los permisos se aplican en el Web API; el Web Site solo oculta opciones por usabilidad.
-- ✔ Protección CSRF en formularios de parametrización; ➜ se extiende a **todos** los formularios y a la API
-  (tokens anti-falsificación o cookies `SameSite=Strict` + cabecera personalizada).
-- ➜ HTTPS obligatorio (HSTS), cookies `Secure; HttpOnly; SameSite`, cabeceras CSP y `X-Content-Type-Options`.
-- ➜ Limitación de intentos de login y bloqueo temporal.
-- ➜ Retirar la contraseña de demostración visible en el login en cualquier entorno distinto de desarrollo.
-- ➜ Escaneo de dependencias (Dependabot / `composer audit` / `dotnet list package --vulnerable`) en cada PR.
-- Datos personales (nombre, usuario, organización): cifrado en tránsito (TLS) y en reposo (TDE de Azure SQL).
+- ✔ **Autorización (RBAC)** con cuatro permisos: `administrador`, `torre_control` (+ «puede parametrizar»), `gestor`, `reportante`, con capacidades editables en Parametrización → Permisos; se valida **en el servidor** en cada petición.
+- ✔ **Visibilidad de novedades**: permiso «ver todas»; quien reporta; etiquetado por nombre; alcance por organización limitado por las **sedes habilitadas** del usuario; gestor por regla de actor. ➜ En Azure la aplica el Web API en la consulta (`WHERE`), no el navegador.
+- ➜ **Identidad:** cuentas propias en Azure SQL con **hash fuerte** (Argon2id) y usuarios de ERC (`SIGLA-nombre`, la sigla es la empresa y el primer filtro del login). El Web API valida contra ERC con un token de solo lectura (Key Vault) y responde con error genérico. Sin SSO por ahora. El nodo de ERC no se usa.
+- ➜ Las contraseñas de ERC llegan en texto plano en el JSON de origen: no se publican, no se suben y se cargan solo como hash.
+- ➜ Protección contra falsificación de peticiones, HTTPS obligatorio (HSTS, TLS 1.2), cookies `Secure; HttpOnly; SameSite`, CSP y `X-Content-Type-Options`; límite de intentos de login con bloqueo temporal.
+- ➜ Nunca llegan a producción cuentas de demostración (`admin/admin123`, `LOGIN_FILAS`); saneo de fórmulas en exportaciones CSV.
+- ➜ Escaneo de dependencias (`npm audit`, Dependabot) en cada PR.
+- Datos personales (nombre, cédula, teléfono, correo): TLS en tránsito y TDE en reposo; no se imprimen en logs ni se suben a git.
 
 ## Artículo VIII: Rendimiento
-
-Metas ⚠ (derivadas de las pantallas actuales, ajustables con el PO):
-- Carga de dashboards: **p95 < 2 s** con 10 000 novedades.
-- Respuesta de API de lectura: **p95 < 500 ms**; de escritura: **p95 < 800 ms**.
-- Listados paginados en servidor (hoy el dashboard pagina en memoria sobre el archivo completo).
-- Concurrencia objetivo (meta del PO): **más de 50 usuarios simultáneos** sin degradación; las pruebas de carga se ejecutan con 75 ⚠ como margen.
-- Consultas con índices definidos en `data-model.md`; prohibido leer tablas completas para filtrar en la aplicación.
+- Metas ⚠: dashboards **p95 < 2 s** con 10 000 novedades; lecturas del API **p95 < 500 ms**, escrituras **p95 < 800 ms**.
+- Listados paginados en servidor (hoy el prototipo filtra en memoria); consultas con índices definidos en `data-model.md`; prohibido leer tablas completas para filtrar en la aplicación.
+- Concurrencia objetivo (meta del PO): **más de 50 usuarios simultáneos** sin degradación; pruebas de carga con 75 ⚠.
 
 ## Artículo IX: Documentación
-
-- OpenAPI vigente en `contracts/api-spec.json`; el SDD (`constitution`, `spec`, `plan`, `data-model`, `tasks`)
-  se actualiza con cada cambio de alcance (Change Management del SDD).
-- Decisiones relevantes de arquitectura → ADR en `docs/adr/` (p. ej. elección de lenguaje del API).
-- README del repo: cómo ejecutar local, variables requeridas, cómo desplegar.
+- OpenAPI vigente en `contracts/api-spec.json`; el SDD se actualiza con cada cambio de alcance; `infraestructura.md` describe recursos, costos y orden de aprovisionamiento.
+- Decisiones relevantes → ADR en `docs/adr/`. README del repo: cómo ejecutar local, variables y cómo desplegar.
 
 ## Artículo X: Experiencia de usuario y accesibilidad
-
-(Específico de NovedApp; sale del trabajo de revisión de diseño ya aplicado.)
-
-- Interfaz **en español**, herramienta interna de uso diario (modo operar): prima la escaneabilidad y la consistencia.
-- Identidad GHT: verde oscuro (`#20431D`) y blanco; tokens de color/tipografía centralizados en `css/main.css`.
-- **Accesibilidad WCAG 2.2 AA**: contraste ≥ 4.5:1, foco visible en todo control, objetivos táctiles ≥ 36–44 px,
-  tablas con semántica, diálogos nativos accesibles.
-- **Responsive** desde 375 px sin desplazamiento horizontal.
-- Acciones destructivas siempre con confirmación que nombra el objeto y la consecuencia.
-- No usar emojis como iconos; iconografía SVG consistente.
+- Interfaz **en español**, herramienta interna de uso diario: prima la escaneabilidad y la consistencia.
+- Identidad GHT: verde oscuro (`#20431D`) y blanco; tokens en `css/main.css`; login con el estilo de GHT TMS.
+- **WCAG 2.2 AA**: contraste ≥ 4.5:1, foco visible, objetivos táctiles ≥ 36–44 px, tablas con semántica, diálogos accesibles. **Responsive** desde 375 px sin desplazamiento horizontal.
+- Acciones destructivas con confirmación que nombra el objeto y la consecuencia.
+- Obligatorio solo lo imprescindible: en datos terrestres, **empresa (OTT), placa y conductor**.
 
 ---
 
 ## Gobierno del Stack Tecnológico
 
-### Stack aprobado (objetivo)
+### Stack aprobado
 
-| Capa | Tecnología | Versión | ¿No negociable? |
-|------|-----------|---------|-----------------|
-| Cómputo — Web Site | **Azure App Service** (Web App) | Plan Premium v3 o Standard ⚠ | **Sí** (definido por el PO) |
-| Cómputo — Web API | **Azure App Service** (Web App) | Ídem | **Sí** (definido por el PO) |
-| Repositorio de datos | **Azure SQL Database** | Compatibilidad SQL actual de Azure | **Sí** (definido por el PO) |
-| Lenguaje/framework del Web Site y del Web API | **PHP** en ambos (decisión del PO, D-001), sujeto a la prueba de concepto T-002; plan B: API en .NET | 8.2 ⚠ | Sí (decisión del PO) |
-| Secretos | Azure Key Vault | — | No |
-| Observabilidad | Application Insights / Log Analytics | — | No |
-| Identidad | **Cuentas propias** de NovedApp en Azure SQL (CL-001) | — | Sí (decisión del PO) |
-| Infraestructura como código | Bicep ⚠ | — | No |
-| CI/CD | [pendiente — GitHub Actions o Azure Pipelines] | — | No |
+| Capa | Tecnología | ¿No negociable? |
+|------|-----------|-----------------|
+| Cómputo — Web Site | **Azure App Service** (Web App, Linux, Node.js) que sirve el sitio estático HTML + CSS + JavaScript | **Sí** |
+| Cómputo — Web API | **Azure App Service** (Web App, Linux, **Node.js**) | **Sí** |
+| Lenguaje | **JavaScript** (front) y **Node.js** (Web API, JavaScript/TypeScript); el lenguaje del código actual no cambia; sin PHP | **Sí** (decisión del PO, 2026-11-24) |
+| Repositorio de datos | **Azure SQL Database** | **Sí** |
+| Adjuntos | **Azure Blob Storage** (contenedor privado, Managed Identity, URL SAS corta) | Sí |
+| Identidad | Cuentas propias en Azure SQL + usuarios de ERC validados por el Web API | Sí |
+| Correo | **Azure Communication Services Email** (cola `CorreoPendiente` + WebJob); diferido hasta que el PO lo active | No |
+| Secretos | Azure Key Vault | No |
+| Observabilidad | Application Insights / Log Analytics | No |
+| Infraestructura como código | Bicep | No |
+| Código y CI/CD | **GitHub** + GitHub Actions con OIDC (`ci`, `infra`, `deploy-api`, `deploy-web`, `db-migrate`) | No |
 
-### Stack actual (v1, a retirar)
-
-PHP 8.x sobre Apache (XAMPP), persistencia en archivos JSON (`storage/*.json`) y arrays PHP (`data/*.php`),
-sesión PHP nativa, CSS/JS propios sin framework.
+### Stack retirado
+- PHP + Apache (XAMPP) con JSON en `storage/` (v1); se conserva solo como referencia funcional.
+- Supabase (Postgres/RLS, Auth, Storage, Edge Functions) y GitHub Pages: se usaron en el **prototipo**; quedan fuera del diseño (sus tablas, políticas y funciones se traducen a Azure SQL y al Web API).
 
 ### Proceso de cambio de stack
-
-Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre las especificaciones,
-(3) enmienda de esta constitución si afecta elementos no negociables.
+Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre las especificaciones, (3) enmienda de esta constitución si afecta elementos no negociables.
 
 ---
 
@@ -154,7 +112,9 @@ Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre
 
 | # | Fecha | Descripción | Justificación |
 |---|-------|-------------|---------------|
-| 1 | 2026-10-21 | Constitución inicial reconstruida desde el código v1 y el stack Azure indicado por el PO | Establecer el marco antes de planear la migración |
-| 2 | 2026-10-21 | Concurrencia objetivo: más de 50 usuarios simultáneos; política de contraseñas marcada como pendiente | Metas de éxito del PO (SC-008 a SC-010) |
-| 3 | 2026-10-21 | Identidad con cuentas propias; adjuntos en Azure Blob; PHP en Web Site y Web API; correo diferido | Respuestas del PO a CL-001, CL-002, CL-003 y D-001 |
-| 4 | 2026-10-22 | Política de contraseñas, límites de adjuntos e integración de correo = parámetros de configuración fijados en la migración; integraciones detrás de interfaces | Compatibilidad sin cambios grandes con APIs o herramientas futuras |
+| 1 | 2026-10-21 | Constitución inicial (Azure) | Marco antes de planear la migración |
+| 2 | 2026-10-21 | Concurrencia > 50 usuarios | Metas del PO |
+| 3 | 2026-10-21 | Cuentas propias, Blob, correo diferido, PHP | Respuestas CL-001/002/003, D-001 |
+| 4 | 2026-10-22 | Parámetros de configuración fijados en la migración | Compatibilidad con APIs futuras |
+| 5 | 2026-11-19 | *(Revertida)* Cambio a sitio estático + Supabase | Prototipo; no se adopta como destino |
+| 6 | 2026-11-24 | **Alojamiento en Azure** (App Service, SQL, Blob, Key Vault, ACS) y **JavaScript/Node.js sin PHP**; identidad ERC por sigla; sedes; obligatorios terrestres mínimos; Supabase solo prototipo | Decisión del PO y `NovedApp_Infraestructura_Azure.docx` |
