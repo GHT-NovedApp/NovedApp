@@ -820,6 +820,43 @@ function sedes_sembrar() {
 }
 
 /**
+ * Ubica a los usuarios de ERC que quedaron en «SIGLA (por asignar)» usando la tabla de empresas de ERC (data/empresas_erc.local.js,
+ * generado de erc_empresas.csv; solo en local). Una vez por versión del archivo y sin borrar nada más del almacén:
+ *   · EAI / AdC: la organización toma el tipo de la empresa en ERC (EAI, EAI_TERCEROS o GHT); si es GHT, el usuario pasa al tipo GHT.
+ *   · OTT y conductores: la organización es la empresa transportadora (los conductores se agrupan bajo ella).
+ * Las organizaciones provisionales que quedan sin usuarios se retiran.
+ */
+function empresas_erc_sembrar() {
+    if (typeof NA_EMPRESAS_ERC === 'undefined' || !NA_EMPRESAS_ERC || !NA_EMPRESAS_ERC.siglas) return;
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.empresas_erc.version') : null; } catch (e) { /* nada */ }
+    if (previa === NA_EMPRESAS_ERC.version) return;
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    const provisional = t => /\(por asignar\)$/i.test(String(t || ''));
+    const usuarios = usuarios_todos(), orgs = organizaciones_todas(); let cambios = 0;
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (!u.erc || !u.sigla || !provisional(u.organizacion)) return;
+        const e = NA_EMPRESAS_ERC.siglas[String(u.sigla).toUpperCase()]; if (!e) return;
+        let tipo_org;
+        if (u.tipo_actor === 'OTT' || u.tipo_actor === 'CONDUCTOR') { if (e.tipo_org !== 'OTT') return; tipo_org = u.tipo_actor; }
+        else { if (!['EAI', 'EAI_TERCEROS', 'GHT', 'AdC'].includes(e.tipo_org)) return; tipo_org = e.tipo_org; }
+        let o = orgs.find(x => x.tipo_actor === tipo_org && norm(x.nombre) === norm(e.org));
+        if (!o) { o = { id: _maxId(orgs) + 1, tipo_actor: tipo_org, nombre: e.org, ubicacion: '', activo: true }; orgs.push(o); }
+        u.organizacion = o.nombre;
+        if (e.tipo_usuario && u.tipo_actor !== 'OTT' && u.tipo_actor !== 'CONDUCTOR') u.tipo_actor = e.tipo_usuario;
+        cambios++;
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !provisional(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
+    }
+    try { if (ls) ls.setItem('novedapp.empresas_erc.version', NA_EMPRESAS_ERC.version); } catch (e) { /* nada */ }
+}
+
+/**
  * Las cuentas de ERC de Torre de Control (TDC) y Seguridad (SEG) son áreas de GHT: su tipo de actor es GHT y «Torre de Control» /
  * «Seguridad» son organizaciones suyas. Corrige los usuarios ya guardados en el navegador (una sola vez) sin borrar nada más;
  * el importador de ERC ya genera los datos así. Solo en modo local.
@@ -844,6 +881,34 @@ function erc_areas_a_ght() {
         organizaciones_escribir(orgs.filter(o => !((o.tipo_actor === 'TDC' || o.tipo_actor === 'SEG') && !en_uso.has(o.tipo_actor + '|' + o.nombre))));   // retira las de tipo TDC/SEG que quedaron vacías
     }
     try { if (ls) ls.setItem('novedapp.areas_ght.version', '1'); } catch (e) { /* nada */ }
+}
+
+/**
+ * Usuarios de ERC que siguen en «SIGLA (por asignar)» tras las tablas de sedes y empresas: si la sigla empieza por GHT pasan a la
+ * organización GHT (tipo GHT); el resto va a «SIN ORGANIZACIÓN DEFINIDA» (dentro de su mismo tipo de actor). Una sola vez, local.
+ */
+function erc_pendientes_resolver() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.pendientes.version') : null; } catch (e) { /* nada */ }
+    if (previa === '1') return;
+    const SIN = 'SIN ORGANIZACIÓN DEFINIDA';
+    const provisional = t => /\(por asignar\)$/i.test(String(t || ''));
+    const usuarios = usuarios_todos(), orgs = organizaciones_todas(); let cambios = 0;
+    const asegurar = (tipo, nombre) => { if (!orgs.some(o => o.tipo_actor === tipo && o.nombre === nombre)) orgs.push({ id: _maxId(orgs) + 1, tipo_actor: tipo, nombre: nombre, ubicacion: '', activo: true }); };
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (!u.erc || !provisional(u.organizacion)) return;
+        if (/^GHT/i.test(String(u.sigla || ''))) { u.tipo_actor = 'GHT'; u.organizacion = 'GHT'; }
+        else u.organizacion = SIN;
+        asegurar(u.tipo_actor, u.organizacion); cambios++;
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !provisional(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
+    }
+    try { if (ls) ls.setItem('novedapp.pendientes.version', '1'); } catch (e) { /* nada */ }
 }
 
 /**

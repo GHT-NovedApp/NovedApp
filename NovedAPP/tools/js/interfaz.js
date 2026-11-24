@@ -118,6 +118,14 @@
         return r.log.concat(['', await entregar('sedes.js', r.js, 'site/data/sedes.js')]);
     }));
 
+    // ── Empresas de ERC ────────────────────────────────────────────────────────────────────────────────────────
+    $('emp-generar').addEventListener('click', () => ejecutar([$('emp-generar')], 'log-emp', async () => {
+        const csv = await textoDe('emp-csv', true, 'Elige el CSV de empresas de ERC (erc_empresas.csv).');
+        const r = T.generarEmpresasErc(csv);
+        if (!Object.keys(r.siglas).length) return ['✖ No se escribió nada: no se reconoció ninguna empresa. ¿Es el archivo erc_empresas.csv (columnas sigla, razon_social, tipo_actor)?'];
+        return r.log.concat(['', await entregar('empresas_erc.local.js', r.js, 'site/data/empresas_erc.local.js')]);
+    }));
+
     // ── Catálogo de novedades ──────────────────────────────────────────────────────────────────────────────────
     $('cat-generar').addEventListener('click', () => ejecutar([$('cat-generar')], 'log-cat', async () => {
         const f = $('cat-libro').files[0];

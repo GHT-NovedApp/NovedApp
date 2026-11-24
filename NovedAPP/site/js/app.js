@@ -437,6 +437,8 @@ document.addEventListener('keydown', e => {
 async function na_iniciar() {
     sesion_cargar();
     try { sedes_sembrar(); organizaciones_limpiar_ubicacion(); } catch (e) { console.error('sedes_sembrar', e); }
+    try { empresas_erc_sembrar(); } catch (e) { console.error('empresas_erc_sembrar', e); }
+    try { erc_pendientes_resolver(); } catch (e) { console.error('erc_pendientes_resolver', e); }
     try { erc_areas_a_ght(); } catch (e) { console.error('erc_areas_a_ght', e); }
     try { cargos_sembrar(); } catch (e) { console.error('cargos_sembrar', e); }
     if (be_configurado()) {

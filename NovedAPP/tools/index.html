@@ -69,6 +69,17 @@
         <div class="fila"><button type="button" class="btn btn--primario" id="cat-generar">Generar catalogo.js</button></div>
         <pre class="log" id="log-cat" aria-live="polite" hidden></pre>
     </section>
+
+    <section class="tarjeta" aria-labelledby="t-emp">
+        <h2 id="t-emp"><span class="num">5</span> Empresas de ERC <span class="etq etq--sal">→ empresas_erc.local.js</span></h2>
+        <p>Convierte la tabla de empresas de ERC (<code>erc_empresas.csv</code>: sigla y razón social) para que la app ubique a los usuarios que quedaron en «SIGLA (por asignar)». Las empresas de tipo GHT pasan a sus usuarios al tipo GHT; las «EAI-TERCERO» quedan como organizaciones EAI_TERCEROS. Es un archivo local: no se sube a git.</p>
+        <div class="campos">
+            <label class="campo"><span>CSV <code>erc_empresas.csv</code> <em>(obligatorio)</em></span>
+                <input type="file" id="emp-csv" accept=".csv,text/csv"></label>
+        </div>
+        <div class="fila"><button type="button" class="btn btn--primario" id="emp-generar">Generar empresas_erc.local.js</button></div>
+        <pre class="log" id="log-emp" aria-live="polite" hidden></pre>
+    </section>
 </main>
 
 <footer class="pie">Herramientas hechas solo con HTML, CSS y JavaScript. Para usarlas abre este archivo (<code>tools/index.html</code>) en el navegador.</footer>
@@ -77,6 +88,7 @@
 <script src="js/erc.js"></script>
 <script src="js/sedes.js"></script>
 <script src="js/catalogo.js"></script>
+<script src="js/empresas.js"></script>
 <script src="js/interfaz.js"></script>
 </body>
 </html>

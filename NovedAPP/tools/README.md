@@ -12,6 +12,7 @@ Página web (HTML, CSS y JavaScript, sin instalar nada) que convierte los archiv
 | **Usuarios de ERC** | `usuarios.json` de ERC + los `.json` de la carpeta `storage` del almacén + (opcional) CSV «Listado_Novedades_Operativas» | `site/data/erc.local.js` | **No** (datos de personas) |
 | **Empresas y sedes** | `sedes-empresas.csv` | `site/data/sedes.js` | Sí |
 | **Catálogo de novedades** | `CAPTURA NOVEDADES V6.x.xlsm` (usa `site/data/seed.js`) | `site/data/catalogo.js` | Sí |
+| **Empresas de ERC** | `erc_empresas.csv` (sigla → razón social) | `site/data/empresas_erc.local.js` | **No** (local) |
 
 Más detalle de las reglas de los usuarios de ERC en [`erc/README.md`](erc/README.md).
 
@@ -25,12 +26,13 @@ tools/
     erc.js              usuarios de ERC → erc.local.js
     sedes.js            empresas y sedes → sedes.js
     catalogo.js         libro de Excel → catalogo.js (lee el .xlsm sin librerías)
+    empresas.js         erc_empresas.csv → empresas_erc.local.js (ubica a los usuarios «por asignar»)
     interfaz.js         conecta la página con las herramientas (archivos, carpeta, descargas)
   erc/relacion_siglas.json   tabla editable sigla → finca
 ```
 Los módulos de `js/` no tocan la página: reciben los datos y devuelven el texto del archivo generado, así que también se pueden probar desde Node (`require('./js/erc.js')`).
 
 ## Importante
-- `erc.local.js` y `cargos.local.js` **no se suben a git** (`.gitignore`); la app los carga solo desde `localhost` o `file://`.
+- `erc.local.js`, `cargos.local.js` y `empresas_erc.local.js` **no se suben a git** (`.gitignore`); la app los carga solo desde `localhost` o `file://`.
 - Al reemplazar `erc.local.js`, la app reinicia el almacén local del navegador (se pierden las pruebas guardadas en él). La página pide confirmación antes.
 - El libro de Excel debe tener la hoja «TIPIFICACION NOVEDADES» con la novedad en la columna K y la tipología en la L. Si el libro no encaja, la herramienta lo avisa y **no sobrescribe** `catalogo.js`.
