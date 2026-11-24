@@ -22,7 +22,7 @@
 
 /* Tabla */
 .op-table { width:100%; border-collapse:collapse; font-size:.88rem; }
-.op-table thead th { text-align:left; font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); padding:.55rem .85rem; border-bottom:1px solid #e2e8f0; white-space:nowrap; }
+.op-table thead th { text-align:left; font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); padding:.55rem .85rem; border-bottom:1px solid #e2e8f0; white-space:nowrap; }
 .op-table tbody td { padding:.75rem .85rem; border-bottom:1px solid #e2e8f0; vertical-align:middle; }
 .op-table tbody tr:hover td { background:var(--surface-tint); }
 .op-row--inactivo .op-name { color:var(--text-muted); }
@@ -31,7 +31,7 @@
 .op-desc { display:block; font-size:.78rem; color:var(--text-muted); margin-top:.1rem; max-width:52ch; }
 
 /* Badge de estado */
-.op-badge { display:inline-flex; align-items:center; gap:.4rem; font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:.15rem .65rem; border-radius:99px; border:1px solid transparent; }
+.op-badge { display:inline-flex; align-items:center; gap:.4rem; font-size:.75rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:.15rem .65rem; border-radius:99px; border:1px solid transparent; }
 .op-badge::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:currentColor; }
 .op-badge--activo   { background:var(--st-gestion-bg); color:var(--st-gestion-fg); border-color:#bcdcbc; }
 .op-badge--inactivo { background:#f1f3f5; color:#4b5563; border-color:#e2e8f0; }

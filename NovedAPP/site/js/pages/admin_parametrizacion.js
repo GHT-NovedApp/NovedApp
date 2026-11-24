@@ -93,7 +93,6 @@
             const tipos_actor = organizaciones_tipos_actor();
             const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
 
-            const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
             // Cuentas de ERC: datos de contacto bajo el usuario (los conductores se muestran en su propia sección)
             const info_erc = u => {
                 const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || ''].filter(Boolean);
@@ -118,7 +117,7 @@
                 const es_yo = k === yo.usuario;
                 const puedo_tocar = soy_admin || !['administrador', 'torre_control'].includes(u.perfil);
                 const buscable = mb_strtolower(u.nombre + ' ' + k + ' ' + u.rol_organizacional + ' ' + u.organizacion + ' ' + u.tipo_actor);
-                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-grupo="' + (u.tipo_actor === 'CONDUCTOR' ? 'conductor' : 'usuario') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
+                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-grupo="' + (u.tipo_actor === 'CONDUCTOR' ? 'conductor' : 'usuario') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-tipo="' + h(u.tipo_actor || '') + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
                     '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
                     '<code class="pz-user">' + h(k) + '</code>' + info_erc(u) + '</td>' +
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
@@ -157,10 +156,10 @@
                 '<button type="button" role="tab" class="pz-grupo" id="pz-g-conductor" data-grupo="conductor" aria-selected="false">Conductores <span class="pz-grupo__n">' + n_conductores + '</span></button></div>' +
                 '<div class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
                 '<input type="search" id="pz-buscar" aria-label="Buscar usuarios" placeholder="Buscar por nombre, usuario, cargo u organización…"></div>' +
+                '<select id="pz-f-tipo" aria-label="Filtrar por tipo de actor"><option value="">Todos los tipos de actor</option></select>' +
+                '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option></select>' +
                 '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
-                '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option>' +
-                organizaciones_u.map(o => '<option value="' + h(o) + '">' + h(o) + '</option>').join('') + '</select>' +
-                '<select id="pz-f-cargo" aria-label="Filtrar por rol dentro de la organización" disabled><option value="">Rol: elige una organización</option></select>' +
+                '<select id="pz-f-cargo" aria-label="Filtrar por rol en la empresa" disabled><option value="">Rol: elige un tipo u organización</option></select>' +
                 '<select id="pz-f-estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="1">Activos</option><option value="0">Inactivos</option></select>' +
                 '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nuevo usuario</button></div>' +
                 '<p class="pz-count" id="pz-count" aria-live="polite"></p>' +
@@ -339,11 +338,11 @@
             const filas = Array.prototype.slice.call(document.querySelectorAll('#pz-tabla tbody tr'));
             let grupo = 'usuario';   // sección activa: «usuario» (todas las cuentas salvo conductores) o «conductor»
             function filtrar() {
-                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value;
+                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value, t = $('pz-f-tipo').value;
                 let n = 0, total = 0;
                 filas.forEach(tr => {
                     const delGrupo = tr.dataset.grupo === grupo; if (delGrupo) total++;
-                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
+                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!t || tr.dataset.tipo === t) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
                     tr.hidden = !ok; if (ok) n++;
                 });
                 $('pz-count').textContent = n + ' de ' + total + (grupo === 'conductor' ? ' conductores' : ' usuarios');
@@ -354,21 +353,41 @@
                 document.querySelectorAll('.pz-grupo').forEach(b => b.setAttribute('aria-selected', b.dataset.grupo === g ? 'true' : 'false'));
                 $('pz-btn-nuevo').textContent = g === 'conductor' ? '+ Nuevo conductor' : '+ Nuevo usuario';
                 $('pz-tabla').querySelector('caption').textContent = g === 'conductor' ? 'Conductores del sistema' : 'Usuarios del sistema';
-                filtrar();
+                poblarFiltros(); actualizarRoles(); filtrar();
             }
             document.querySelectorAll('.pz-grupo').forEach(b => b.addEventListener('click', () => cambiarGrupo(b.dataset.grupo)));
-            // El filtro de rol es un subfiltro de la organización: solo ofrece los roles de los usuarios de la organización elegida
+            // Filtros en cascada: Tipo de actor -> Organización (solo las de ese tipo) -> Rol (solo los de lo elegido).
+            // Las opciones salen de las filas de la sección activa (Usuarios o Conductores), con su cantidad, así ninguna da 0 resultados.
+            function poblarFiltros() {
+                const selT = $('pz-f-tipo'), selO = $('pz-f-org'), tPrev = selT.value, oPrev = selO.value;
+                const delGrupo = filas.filter(tr => tr.dataset.grupo === grupo);
+                const contar = (trs, clave) => { const m = new Map(); trs.forEach(tr => { const k = tr.dataset[clave]; if (k) m.set(k, (m.get(k) || 0) + 1); }); return m; };
+                const tipos = contar(delGrupo, 'tipo');
+                selT.innerHTML = '<option value="">Todos los tipos de actor</option>' +
+                    Array.from(tipos.keys()).sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })).map(k => '<option value="' + h(k) + '">' + h(k) + ' (' + tipos.get(k) + ')</option>').join('');
+                selT.value = tipos.has(tPrev) ? tPrev : '';
+                const t = selT.value;
+                const orgs = contar(delGrupo.filter(tr => !t || tr.dataset.tipo === t), 'org');
+                const prov = x => /\(por asignar\)$/i.test(x) ? 1 : 0;   // las provisionales van al final
+                selO.innerHTML = '<option value="">' + (t ? 'Todas las organizaciones de ' + h(t) : 'Todas las organizaciones') + '</option>' +
+                    Array.from(orgs.keys()).sort((a, b) => prov(a) - prov(b) || a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' }))
+                        .map(k => '<option value="' + h(k) + '">' + h(k) + ' (' + orgs.get(k) + ')</option>').join('');
+                selO.value = orgs.has(oPrev) ? oPrev : '';
+            }
+            // El filtro de rol es un subfiltro: ofrece los roles de los usuarios del tipo y la organización elegidos
             function actualizarRoles() {
-                const org = $('pz-f-org').value, sel = $('pz-f-cargo'), previo = sel.value;
-                if (!org) { sel.innerHTML = '<option value="">Rol: elige una organización</option>'; sel.disabled = true; return; }
-                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.org === org).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
-                sel.innerHTML = '<option value="">Todos los roles de esta organización</option>' +
+                const org = $('pz-f-org').value, tipo = $('pz-f-tipo').value, sel = $('pz-f-cargo'), previo = sel.value;
+                if (!org && !tipo) { sel.innerHTML = '<option value="">Rol: elige un tipo u organización</option>'; sel.disabled = true; return; }
+                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.grupo === grupo && (!tipo || tr.dataset.tipo === tipo) && (!org || tr.dataset.org === org)).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
+                sel.innerHTML = '<option value="">' + (org ? 'Todos los roles de esta organización' : 'Todos los roles de ' + h(tipo)) + '</option>' +
                     roles.map(r => '<option value="' + (r === '' ? '\u0000sin' : h(r)) + '">' + (r === '' ? 'Sin definir' : h(r)) + '</option>').join('');
                 sel.disabled = false;
                 sel.value = roles.map(r => r === '' ? '\u0000sin' : r).includes(previo) ? previo : '';
             }
+            $('pz-f-tipo').addEventListener('input', () => { poblarFiltros(); actualizarRoles(); filtrar(); });   // el tipo reduce la lista de organizaciones
             $('pz-f-org').addEventListener('input', actualizarRoles);
             ['pz-buscar', 'pz-f-permiso', 'pz-f-org', 'pz-f-cargo', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
+            poblarFiltros();
             filtrar();
         },
     };

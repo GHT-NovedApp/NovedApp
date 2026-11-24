@@ -1,7 +1,7 @@
 /* css/formulario.css — NovedApp · GHT brand */
 .form-group { margin-bottom:1.25rem; display:flex; flex-direction:column; }
 .form-group label { font-weight:600; font-size:.875rem; margin-bottom:.4rem; color:var(--text-main); }
-.form-group label .req { color:#c0392b; margin-left:2px; }
+.form-group label .req { color:var(--danger); margin-left:2px; }
 .form-control {
   padding:.6rem .75rem; border:1.5px solid var(--border-color); border-radius:5px;
   font-size:.95rem; color:var(--text-main); background:#fff;

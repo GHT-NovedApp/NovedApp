@@ -1,0 +1,36 @@
+# Herramientas de datos
+
+Página web (HTML, CSS y JavaScript, sin instalar nada) que convierte los archivos de ERC y de Excel en los archivos que usa la app dentro de `site/data/`. **Todo se procesa en el navegador**: ningún archivo sale del equipo.
+
+## Cómo se usa
+1. Abre **`tools/index.html`** en Chrome o Edge (doble clic, o desde `http://localhost/NovedAPP/tools/`).
+2. *(Recomendado)* Paso 1: **Elegir carpeta NovedAPP**. Con ella la página lee sola los archivos de apoyo y **escribe el resultado directo en `site/data/`**. Sin carpeta, el resultado se descarga y lo copias a mano a `site/data/`.
+3. Elige el archivo de la herramienta que necesites y pulsa **Generar**.
+
+| Herramienta | Entrada | Genera | Se sube a git |
+|---|---|---|---|
+| **Usuarios de ERC** | `usuarios.json` de ERC + los `.json` de la carpeta `storage` del almacén + (opcional) CSV «Listado_Novedades_Operativas» | `site/data/erc.local.js` | **No** (datos de personas) |
+| **Empresas y sedes** | `sedes-empresas.csv` | `site/data/sedes.js` | Sí |
+| **Catálogo de novedades** | `CAPTURA NOVEDADES V6.x.xlsm` (usa `site/data/seed.js`) | `site/data/catalogo.js` | Sí |
+
+Más detalle de las reglas de los usuarios de ERC en [`erc/README.md`](erc/README.md).
+
+## Cómo está hecho
+```
+tools/
+  index.html            página con las tres herramientas
+  css/herramientas.css  estilos
+  js/
+    nucleo.js           utilidades comunes: texto, CSV, hash de claves, fechas
+    erc.js              usuarios de ERC → erc.local.js
+    sedes.js            empresas y sedes → sedes.js
+    catalogo.js         libro de Excel → catalogo.js (lee el .xlsm sin librerías)
+    interfaz.js         conecta la página con las herramientas (archivos, carpeta, descargas)
+  erc/relacion_siglas.json   tabla editable sigla → finca
+```
+Los módulos de `js/` no tocan la página: reciben los datos y devuelven el texto del archivo generado, así que también se pueden probar desde Node (`require('./js/erc.js')`).
+
+## Importante
+- `erc.local.js` y `cargos.local.js` **no se suben a git** (`.gitignore`); la app los carga solo desde `localhost` o `file://`.
+- Al reemplazar `erc.local.js`, la app reinicia el almacén local del navegador (se pierden las pruebas guardadas en él). La página pide confirmación antes.
+- El libro de Excel debe tener la hoja «TIPIFICACION NOVEDADES» con la novedad en la columna K y la tipología en la L. Si el libro no encaja, la herramienta lo avisa y **no sobrescribe** `catalogo.js`.

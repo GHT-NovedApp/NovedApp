@@ -37,7 +37,7 @@
   border-radius:7px;
 }
 .dn-x7 {
-  font-size:.68rem;
+  font-size:.75rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.05em;
@@ -142,7 +142,7 @@
   font-size:.875rem;
 }
 .dn-x24 {
-  font-size:.72rem;
+  font-size:.75rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.04em;
@@ -178,4 +178,9 @@
   margin-top:.75rem;
   padding-top:.75rem;
   border-top:1px solid var(--border-color);
+}
+
+/* Celular: la fecha del encabezado se alinea a la izquierda al envolverse */
+@media (max-width: 560px) {
+  .dn-x5 { text-align:left; }
 }

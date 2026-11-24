@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Herramientas de datos</title>
+    <link rel="stylesheet" href="css/herramientas.css">
+</head>
+<body>
+<header class="cab">
+    <div class="cab__in">
+        <h1>Herramientas de datos de NovedApp</h1>
+        <p>Convierten los archivos de ERC y de Excel en los archivos que usa la app (<code>site/data/</code>). Todo se procesa <strong>en tu navegador</strong>: ningún archivo sale de tu equipo.</p>
+    </div>
+</header>
+
+<main class="pag">
+    <section class="tarjeta" aria-labelledby="t-carpeta">
+        <h2 id="t-carpeta"><span class="num">1</span> Carpeta del proyecto <span class="etq">recomendado</span></h2>
+        <p>Elige la carpeta <code>NovedAPP</code> de este proyecto. Con ella las herramientas leen solas los archivos de apoyo (<code>relacion_siglas.json</code>, <code>seed.js</code>) y <strong>escriben el resultado directo en <code>site/data/</code></strong>. Sin carpeta, el resultado se descarga y lo copias a mano.</p>
+        <div class="fila">
+            <button type="button" class="btn btn--primario" id="btn-carpeta">Elegir carpeta NovedAPP…</button>
+            <span id="estado-carpeta" class="estado" role="status">Sin carpeta elegida: los archivos se descargarán.</span>
+        </div>
+        <p class="nota" id="nota-soporte" hidden>Este navegador no permite elegir carpetas para escribir en ella. Usa <strong>Chrome o Edge</strong>, o trabaja con descargas.</p>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="t-erc">
+        <h2 id="t-erc"><span class="num">2</span> Usuarios de ERC <span class="etq etq--sal">→ erc.local.js</span></h2>
+        <p>Convierte el <code>usuarios.json</code> de ERC en las cuentas del entorno local. Las claves se guardan solo como hash. Torre de Control y Seguridad quedan como organizaciones de GHT.</p>
+        <div class="campos">
+            <label class="campo"><span>JSON de usuarios de ERC <em>(obligatorio)</em></span>
+                <input type="file" id="erc-json" accept=".json,application/json"></label>
+            <label class="campo"><span>Archivos del almacén de NovedApp <em>(obligatorio: la carpeta <code>storage</code>; selecciona todos los .json con Ctrl+A)</em></span>
+                <input type="file" id="erc-almacen" accept=".json,application/json" multiple></label>
+            <label class="campo"><span>CSV «Listado_Novedades_Operativas» <em>(opcional: completa los datos que pide cada tipo)</em></span>
+                <input type="file" id="erc-oper" accept=".csv,text/csv"></label>
+            <label class="campo" data-sin-carpeta><span>relacion_siglas.json <em>(solo si no elegiste la carpeta del proyecto)</em></span>
+                <input type="file" id="erc-relacion" accept=".json,application/json"></label>
+        </div>
+        <p class="aviso">Al reemplazar <code>erc.local.js</code> la app reinicia el almacén local del navegador: se pierden las novedades y cambios de prueba guardados en él.</p>
+        <div class="fila">
+            <button type="button" class="btn" id="erc-simular">Simular (solo contar)</button>
+            <button type="button" class="btn btn--primario" id="erc-generar">Generar erc.local.js</button>
+        </div>
+        <pre class="log" id="log-erc" aria-live="polite" hidden></pre>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="t-sedes">
+        <h2 id="t-sedes"><span class="num">3</span> Empresas y sedes <span class="etq etq--sal">→ sedes.js</span></h2>
+        <p>Convierte el CSV de empresas y sedes (<code>EntityType, FarmGroup, Sede, EntityName, Empresa, ComapanyName</code>). El resultado no lleva datos de personas.</p>
+        <div class="campos">
+            <label class="campo"><span>CSV <code>sedes-empresas.csv</code> <em>(obligatorio)</em></span>
+                <input type="file" id="sedes-csv" accept=".csv,text/csv"></label>
+        </div>
+        <div class="fila"><button type="button" class="btn btn--primario" id="sedes-generar">Generar sedes.js</button></div>
+        <pre class="log" id="log-sedes" aria-live="polite" hidden></pre>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="t-cat">
+        <h2 id="t-cat"><span class="num">4</span> Catálogo de novedades <span class="etq etq--sal">→ catalogo.js</span></h2>
+        <p>Convierte el libro <code>CAPTURA NOVEDADES V6.x.xlsm</code> en el catálogo de tipos de novedad. No copia correos, cédulas ni placas.</p>
+        <div class="campos">
+            <label class="campo"><span>Libro de Excel <em>(obligatorio: .xlsm o .xlsx)</em></span>
+                <input type="file" id="cat-libro" accept=".xlsm,.xlsx,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+            <label class="campo" data-sin-carpeta><span>seed.js <em>(solo si no elegiste la carpeta del proyecto)</em></span>
+                <input type="file" id="cat-seed" accept=".js,text/javascript"></label>
+        </div>
+        <div class="fila"><button type="button" class="btn btn--primario" id="cat-generar">Generar catalogo.js</button></div>
+        <pre class="log" id="log-cat" aria-live="polite" hidden></pre>
+    </section>
+</main>
+
+<footer class="pie">Herramientas hechas solo con HTML, CSS y JavaScript. Para usarlas abre este archivo (<code>tools/index.html</code>) en el navegador.</footer>
+
+<script src="js/nucleo.js"></script>
+<script src="js/erc.js"></script>
+<script src="js/sedes.js"></script>
+<script src="js/catalogo.js"></script>
+<script src="js/interfaz.js"></script>
+</body>
+</html>

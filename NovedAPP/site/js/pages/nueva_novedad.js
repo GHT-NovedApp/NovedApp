@@ -5,6 +5,7 @@
 (function () {
     const ACTORES_TERRESTRE = ['OTT', 'OTT_TERCEROS'];
     let _tickFecha = null;   // intervalo del reloj; se limpia en cada mount
+    let _catalogoPintado = null;   // catálogo armado en render(); mount() lo reutiliza en vez de construirlo otra vez
 
     function guardas() { verificar_sesion(); exigir_capacidad('crear_novedades'); }
     // Del grupo terrestre solo son obligatorios empresa, placa y conductor; el resto es opcional (aunque esté habilitado).
@@ -14,6 +15,15 @@
     function catalogo_para_sesion() {
         const mi_actor = SESSION.tipo_actor, js = {};
         const cat = storage_catalogo_completo();
+        // Los usuarios se leen UNA sola vez (cada lectura copia toda la colección); antes se releían 2 veces por tipo de novedad.
+        // Mismo resultado que enrutamiento_obtener_respondentes_usuarios(): usuarios activos, en el mismo orden, cuyo actor está en la lista.
+        const activos = [];
+        const todos = usuarios_todos();
+        Object.keys(todos).forEach(uname => {
+            const u = todos[uname];
+            if (u.activo) activos.push({ usuario: uname, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion });
+        });
+        const usuarios_de = actores => activos.filter(x => actores.includes(x.tipo_actor)).map(x => Object.assign({}, x));
         Object.keys(cat).forEach(titulo => {
             const n = cat[titulo];
             if (!(n.activo ?? true)) return;
@@ -32,9 +42,9 @@
                 causales: n.causales || [],
                 requiere_respuesta: n.requiere_respuesta || false,
                 actores_respondentes: ar,
-                usuarios_respondentes: enrutamiento_obtener_respondentes_usuarios(ar),
+                usuarios_respondentes: usuarios_de(ar),
                 actores_etiquetables: n.actores_etiquetables || [],
-                usuarios_etiquetables: enrutamiento_obtener_respondentes_usuarios(n.actores_etiquetables || []),
+                usuarios_etiquetables: usuarios_de(n.actores_etiquetables || []),
                 campos_grupo: n.campos_grupo || {},
                 campos_custom: n.campos || [],
                 info_necesaria: n.info_necesaria || [],
@@ -58,7 +68,7 @@
         guardas();
         const tipos_op_activos = tipos_operacion_activos();
         const mi_actor = SESSION.tipo_actor;
-        const novedades_js = catalogo_para_sesion();
+        const novedades_js = _catalogoPintado = catalogo_para_sesion();
         const error_info = ctx.extra && ctx.extra.error_info;
         let o = '';
         if (error_info) o += '<div class="alert alert--warning nn-x1">' + h(error_info) + '</div>';
@@ -128,12 +138,16 @@
           </select>
         </div>
         <div class="form-group" id="grupo-tipo-novedad">
-          <label class="form-label">Tipo de Novedad <span class="req">*</span>
+          <label class="form-label" for="tipo_novedad_buscar">Tipo de Novedad <span class="req">*</span>
             <span id="hint-tipo-novedad" class="hint nn-x6">— Selecciona tipología primero</span>
           </label>
-          <select id="tipo_novedad" name="tipo_novedad" class="form-control" required>
-            <option value="">Seleccione...</option>
-          </select>
+          <div class="cb" id="cb-tipo">
+            <input type="text" id="tipo_novedad_buscar" class="form-control cb__input" role="combobox" aria-expanded="false" aria-controls="tipo_novedad_lista" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar..." required disabled>
+            <ul id="tipo_novedad_lista" class="cb__lista" role="listbox" aria-label="Tipos de novedad" hidden></ul>
+            <select id="tipo_novedad" name="tipo_novedad" class="cb__select" tabindex="-1" aria-hidden="true">
+              <option value="">Seleccione...</option>
+            </select>
+          </div>
         </div>
       </div>
       <!-- Ayuda: descripcion de la novedad -->
@@ -158,7 +172,6 @@
             <select id="sel-actor-resp" class="dest-sel">
               <option value="">Seleccione un actor...</option>
             </select>
-            <small class="nn-ayuda" id="hint-principal" hidden></small>
           </div>
           <div>
             <span class="dest-label">Usuario Principal <span class="req">*</span></span>
@@ -170,6 +183,7 @@
             + Etiquetar otro actor
           </button>
         </div>
+        <small class="nn-ayuda" id="hint-principal" hidden></small>
         <div id="destinatarios-seleccionados" style="display:none;margin-top:.5rem">
           <span class="dest-label">Notificar a:</span>
           <div id="destinatarios-lista" class="dest-tags"></div>
@@ -212,7 +226,7 @@
       <div class="nn-card-body nn-x9">
         <textarea id="descripcion" name="descripcion" class="form-control nn-x10" required
                   placeholder="Describa detalladamente el evento..."
-                  onfocus="this.style.borderColor='#3a8c3f'"
+                  onfocus="this.style.borderColor='var(--secondary-color)'"
                   onblur="this.style.borderColor='#dde3d9'"></textarea>
         <div id="select-causal-container" class="hidden">
           <label class="nn-x11">Causal</label>
@@ -287,8 +301,8 @@
 
 <!-- ══ MODAL TERRESTRE ══════════════════════════ -->
 <div class="modal-overlay" id="modal-terrestre">
-<div class="modal-box nn-x32">
-  <div class="modal-header"><h3>&#128666; Datos Terrestres</h3><button type="button" class="modal-close" data-cerrar="terrestre">×</button></div>
+<div class="modal-box nn-x32" role="dialog" aria-modal="true" aria-labelledby="modal-terrestre-titulo">
+  <div class="modal-header"><h3 id="modal-terrestre-titulo">&#128666; Datos Terrestres</h3><button type="button" class="modal-close" data-cerrar="terrestre" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="campo-inline nn-conductor" id="sel-conductor-wrap" hidden>
       <label for="sel-conductor">Conductor de <strong id="sel-conductor-ott"></strong></label>
@@ -318,8 +332,8 @@
 
 <!-- ══ MODAL AEREO ══════════════════════════════ -->
 <div class="modal-overlay" id="modal-aereo">
-<div class="modal-box nn-x32">
-  <div class="modal-header"><h3>&#9992; Datos Aereos</h3><button type="button" class="modal-close" data-cerrar="aereo">×</button></div>
+<div class="modal-box nn-x32" role="dialog" aria-modal="true" aria-labelledby="modal-aereo-titulo">
+  <div class="modal-header"><h3 id="modal-aereo-titulo">&#9992; Datos Aereos</h3><button type="button" class="modal-close" data-cerrar="aereo" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="nn-x37">
       <div class="campo-inline"><label>MAWB</label><input type="text" id="g_mawb" name="mawb" class="form-control" placeholder="083-12345678"></div>
@@ -352,8 +366,8 @@
 
 <!-- ══ MODAL TIEMPOS ════════════════════════════ -->
 <div class="modal-overlay" id="modal-tiempos">
-<div class="modal-box nn-x42">
-  <div class="modal-header"><h3>&#9200; Tiempos Logísticos</h3><button type="button" class="modal-close" data-cerrar="tiempos">×</button></div>
+<div class="modal-box nn-x42" role="dialog" aria-modal="true" aria-labelledby="modal-tiempos-titulo">
+  <div class="modal-header"><h3 id="modal-tiempos-titulo">&#9200; Tiempos Logísticos</h3><button type="button" class="modal-close" data-cerrar="tiempos" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="nn-x43">
       <div>
@@ -395,7 +409,8 @@
         const form = raiz.querySelector('#form-novedad');
         if (!form) return;   // sin tipos disponibles
         const $ = id => raiz.querySelector('#' + id);
-        const CATALOGO = catalogo_para_sesion();
+        const CATALOGO = _catalogoPintado || catalogo_para_sesion();
+        _catalogoPintado = null;
         const TIPO_ACTOR_USUARIO = SESSION.tipo_actor;
         const USUARIOS_ACTIVOS = usuarios_activos_lista();
         const ACTORES_POR_OPERACION = NA_SEED.actores_por_operacion || {};
@@ -588,7 +603,8 @@
             const sel = $('tipo_novedad');
             sel.innerHTML = '<option value="">Seleccione un tipo...</option>';
             let cnt = 0;
-            Object.entries(CATALOGO).forEach(entry => {
+            const nombre_visible = t => t.replace(/_/g, ' ');
+            Object.entries(CATALOGO).sort((a, b) => nombre_visible(a[0]).localeCompare(nombre_visible(b[0]), 'es', { sensitivity: 'base' })).forEach(entry => {   // orden alfabético
                 const titulo = entry[0], n = entry[1];
                 const ts = n.tipologias || (n.tipologia ? String(n.tipologia).split(',') : []);   // un tipo puede pertenecer a varias tipologías
                 if (ts.indexOf(tip) === -1) return;
@@ -638,6 +654,89 @@
             if (esP) horaReporteAhora();
             cargarCausales(causales); cargarRespondentes(actores, usuarios, etiq, usuariosEtiq);
         });
+
+        // ── «Tipo de Novedad»: lista con búsqueda mientras se escribe ──────────────────────────────────────────────────
+        // El <select id="tipo_novedad"> sigue siendo la fuente de datos (opciones, valor, evento change); esto es solo la interfaz de búsqueda.
+        (function () {
+            const sel = $('tipo_novedad'), inp = $('tipo_novedad_buscar'), ul = $('tipo_novedad_lista');
+            if (!sel || !inp || !ul) return;
+            const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // sin tildes ni mayúsculas
+            let items = [], visibles = [], activo = -1, abierta = false;
+
+            const etiqueta = () => { const o = sel.options[sel.selectedIndex]; return o && o.value ? o.textContent : ''; };
+            const leer = () => { items = Array.from(sel.options).filter(o => o.value).map(o => ({ value: o.value, texto: o.textContent, n: norm(o.textContent) })); };
+            const validez = () => inp.setCustomValidity(sel.value ? '' : 'Elige un tipo de novedad de la lista.');
+
+            function posicionar() {   // la lista es fija para no recortarse con las tarjetas (overflow) del formulario
+                const r = inp.getBoundingClientRect(), abajo = window.innerHeight - r.bottom - 8, arriba = r.top - 8;
+                const sube = abajo < 160 && arriba > abajo, alto = Math.max(120, Math.min(256, sube ? arriba : abajo));
+                ul.style.left = r.left + 'px'; ul.style.width = r.width + 'px'; ul.style.maxHeight = alto + 'px';
+                if (sube) { ul.style.top = 'auto'; ul.style.bottom = (window.innerHeight - r.top + 2) + 'px'; }
+                else { ul.style.bottom = 'auto'; ul.style.top = (r.bottom + 2) + 'px'; }
+            }
+            function marcar() {
+                Array.from(ul.children).forEach((li, i) => li.classList.toggle('is-activo', i === activo));
+                const li = ul.children[activo];
+                if (li && li.id) { inp.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+                else inp.removeAttribute('aria-activedescendant');
+            }
+            function pintar(filtro) {
+                const palabras = norm(filtro).split(/\s+/).filter(Boolean);
+                visibles = items.filter(it => palabras.every(p => it.n.indexOf(p) !== -1));   // cada palabra escrita debe estar en el nombre
+                ul.innerHTML = visibles.length
+                    ? visibles.map((it, i) => '<li role="option" id="tipo_novedad_op' + i + '" class="cb__op" data-i="' + i + '" aria-selected="' + (it.value === sel.value) + '">' + h(it.texto) + '</li>').join('')
+                    : '<li class="cb__vacio" role="presentation">Sin coincidencias</li>';
+                activo = visibles.length ? Math.max(0, visibles.findIndex(it => it.value === sel.value)) : -1;
+                marcar();
+            }
+            function abrir(filtro) {
+                pintar(filtro);
+                posicionar();
+                ul.hidden = false; abierta = true;
+                inp.setAttribute('aria-expanded', 'true');
+                marcar();
+            }
+            function cerrar(restaurar) {
+                ul.hidden = true; abierta = false;
+                inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant');
+                if (restaurar) inp.value = etiqueta();   // texto escrito sin elegir: vuelve a lo último elegido
+            }
+            function elegir(i) {
+                const it = visibles[i]; if (!it) return;
+                sel.value = it.value;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                inp.value = it.texto; validez(); cerrar(false);
+            }
+            function refrescar() {   // las opciones o el bloqueo del <select> cambiaron (tipología nueva, operación nueva…)
+                leer();
+                inp.disabled = sel.disabled;
+                inp.value = etiqueta(); validez();
+                if (abierta) cerrar(false);
+            }
+
+            inp.addEventListener('focus', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
+            inp.addEventListener('click', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
+            inp.addEventListener('input', () => { sel.value = ''; validez(); abrir(inp.value); });
+            inp.addEventListener('blur', () => { if (abierta) cerrar(true); });
+            inp.addEventListener('keydown', e => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!abierta) { abrir(''); return; }
+                    if (!visibles.length) return;
+                    activo = (activo + (e.key === 'ArrowDown' ? 1 : -1) + visibles.length) % visibles.length; marcar();
+                } else if (e.key === 'Enter') {
+                    if (abierta) { e.preventDefault(); if (activo >= 0) elegir(activo); }   // Enter elige; no envía el formulario
+                } else if (e.key === 'Escape') {
+                    if (abierta) { e.preventDefault(); cerrar(true); }
+                } else if (e.key === 'Tab') { if (abierta) cerrar(true); }
+            });
+            ul.addEventListener('mousedown', e => e.preventDefault());   // el campo conserva el foco al tocar la lista
+            ul.addEventListener('click', e => { const li = e.target.closest && e.target.closest('.cb__op'); if (li) elegir(parseInt(li.dataset.i, 10)); });
+            window.addEventListener('resize', () => { if (abierta) posicionar(); });
+            window.addEventListener('scroll', () => { if (abierta) posicionar(); }, true);
+            new MutationObserver(refrescar).observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+            refrescar();
+        })();
 
         function horaReporteAhora() {
             const n = new Date(), pa = x => String(x).padStart(2, '0'), hr = $('g_hora_reporte');
@@ -820,8 +919,9 @@
             if (nombre === 'tiempos') horaReporteAhora();
             if (nombre === 'terrestre') poblarConductores();
             overlay.classList.add('open');
+            if (window.NA_Modal) window.NA_Modal.abrir(overlay, { alCerrar: () => cerrarModalGrupo(nombre) });
         }
-        function cerrarModalGrupo(nombre) { const o = $('modal-' + nombre); if (o) o.classList.remove('open'); }
+        function cerrarModalGrupo(nombre) { const o = $('modal-' + nombre); if (o) { o.classList.remove('open'); if (window.NA_Modal) window.NA_Modal.cerrar(o); } }
         function guardarModalGrupo(nombre) {
             const modal = $('modal-' + nombre);
             const inputs = modal.querySelectorAll('input[name],select[name],textarea[name]');

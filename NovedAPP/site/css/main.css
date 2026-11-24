@@ -1,10 +1,10 @@
 /* css/main.css — NovedApp · GHT Brand System */
 :root {
-  --primary-color:    #20431D;
-  --primary-dark:     #162e14;
-  --primary-hover:    #2a5826;
+  --primary-color:    #047A4C;
+  --primary-dark:     #035a38;
+  --primary-hover:    #036a41;
   --secondary-color:  #3a8c3f;
-  --secondary-dark:   #2d6e31;
+  --secondary-dark:   #047A4C;
   --bg-color:         #f2f5f1;
   --card-bg:          #ffffff;
   --text-main:        #1a2e18;
@@ -12,7 +12,7 @@
   --border-color:     #d4ddd1;
   --border-soft:      #e4eae1;
   --surface-tint:     #f6f9f5;
-  --focus-ring:       #2d6e31;
+  --focus-ring:       #047A4C;
 
   /* Estados (familia GHT: fondo tonal + texto oscuro, todos ≥4.5:1) */
   --status-abierta:   #8a4b00;
@@ -27,11 +27,11 @@
   --st-resuelta-fg:   #33432f;
   --st-reporte-bg:    #e6ecef;
   --st-reporte-fg:    #3b4a52;
-  --danger:           #b3261e;
+  --danger:           #c42b1c;
   --danger-bg:        #fdecea;
 
   /* Perfiles */
-  --perfil-administrador: #20431D;
+  --perfil-administrador: #035a38;
   --perfil-gestor:        #2d6e31;
   --perfil-reportante:    #3f7a4c;
 
@@ -121,7 +121,7 @@ td, th, .kpi-val, .id-cell { font-variant-numeric: tabular-nums; }
 .site-header__user { display:flex; align-items:center; gap:.75rem; flex-shrink:0; }
 .user-chip { display:flex; align-items:center; gap:.45rem; }
 .user-chip__badge {
-  font-size:.68rem; font-weight:700; padding:2px 8px;
+  font-size:.75rem; font-weight:700; padding:2px 8px;
   border-radius:999px; text-transform:uppercase; letter-spacing:.05em;
 }
 .user-chip__badge--administrador { background:rgba(255,255,255,.22); color:#fff; border:1px solid rgba(255,255,255,.35); }
@@ -133,7 +133,7 @@ td, th, .kpi-val, .id-cell { font-variant-numeric: tabular-nums; }
 .btn-logout {
   font-size:.8rem; color:rgba(255,255,255,.88);
   text-decoration:none; border:1px solid rgba(255,255,255,.4);
-  padding:.4rem .75rem; border-radius:4px; transition:all .15s;
+  padding:.4rem .75rem; border-radius:4px; transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
 }
 .btn-logout:hover { background:rgba(255,255,255,.15); color:#fff; }
 
@@ -141,18 +141,18 @@ td, th, .kpi-val, .id-cell { font-variant-numeric: tabular-nums; }
 .notif-wrap { position:relative; }
 .notif-btn { position:relative;background:none;border:none;cursor:pointer;color:rgba(255,255,255,.9);padding:.5rem .6rem;border-radius:5px;font-size:.875rem;transition:background .15s;min-width:40px;min-height:40px; }
 .notif-btn:hover { background:rgba(255,255,255,.13); }
-.notif-badge { position:absolute;top:0;right:0;background:#c62912;color:#fff;font-size:.62rem;font-weight:800;min-width:17px;height:17px;border-radius:999px;padding:0 4px;display:flex;align-items:center;justify-content:center;line-height:1; }
+.notif-badge { position:absolute;top:0;right:0;background:var(--danger);color:#fff;font-size:.75rem;font-weight:800;min-width:17px;height:17px;border-radius:999px;padding:0 4px;display:flex;align-items:center;justify-content:center;line-height:1; }
 .notif-panel { display:none;position:absolute;top:50px;right:0;width:360px;max-width:calc(100vw - 1rem);background:#fff;color:var(--text-main);border-radius:10px;box-shadow:0 12px 36px rgba(20,42,18,.18);z-index:999;border:1px solid var(--border-color);overflow:hidden; }
 .notif-panel.open { display:block; }
 .notif-panel__header { padding:.65rem .85rem;background:var(--primary-color);color:#fff;font-size:.84rem;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap; }
-.notif-panel__sub { font-size:.72rem;font-weight:400;opacity:.85; }
+.notif-panel__sub { font-size:.75rem;font-weight:400;opacity:.85; }
 .notif-panel__actions { display:flex;gap:.3rem; }
 .notif-panel__filters { display:flex;gap:.3rem;padding:.45rem .75rem;border-bottom:1px solid var(--border-soft); }
 .notif-list { max-height:320px;overflow-y:auto; }
-.notif-btn-text { background:none;border:none;cursor:pointer;font-size:.72rem;color:rgba(255,255,255,.9);font-weight:600;padding:.35rem .5rem;border-radius:4px;transition:all .15s;white-space:nowrap;font-family:inherit; }
+.notif-btn-text { background:none;border:none;cursor:pointer;font-size:.75rem;color:rgba(255,255,255,.9);font-weight:600;padding:.35rem .5rem;border-radius:4px;transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;white-space:nowrap;font-family:inherit; }
 .notif-btn-text:hover { background:rgba(255,255,255,.15);color:#fff; }
 .notif-btn-danger:hover { background:rgba(198,41,18,.45); }
-.notif-filter-tab { background:none;border:1.5px solid var(--border-color);border-radius:99px;padding:.3rem .75rem;font-size:.72rem;font-weight:600;color:var(--text-muted);cursor:pointer;transition:all .15s;font-family:inherit; }
+.notif-filter-tab { background:none;border:1.5px solid var(--border-color);border-radius:99px;padding:.3rem .75rem;font-size:.75rem;font-weight:600;color:var(--text-muted);cursor:pointer;transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;font-family:inherit; }
 .notif-filter-tab:hover { border-color:var(--secondary-color);color:var(--primary-color); }
 .notif-filter-tab.active { background:var(--primary-color);border-color:var(--primary-color);color:#fff; }
 .notif-item2 { display:flex;align-items:center;gap:.5rem;padding:.55rem .75rem;border-bottom:1px solid var(--border-soft);transition:background .12s; }
@@ -161,10 +161,10 @@ td, th, .kpi-val, .id-cell { font-variant-numeric: tabular-nums; }
 .notif-item2.hidden-filter { display:none!important; }
 .notif-item2__content { flex:1;min-width:0;text-decoration:none;color:inherit; }
 .notif-item2__title { font-size:.8rem;font-weight:600;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-.notif-item2__sub   { font-size:.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-.notif-item2__date  { font-size:.68rem;color:var(--text-muted);margin-top:.1rem; }
+.notif-item2__sub   { font-size:.75rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.notif-item2__date  { font-size:.75rem;color:var(--text-muted);margin-top:.1rem; }
 .notif-item2__actions { display:flex;flex-direction:column;gap:.25rem;flex-shrink:0; }
-.notif-act-btn { background:transparent;border:1px solid var(--border-color);cursor:pointer;font-size:.68rem;font-weight:600;padding:.25rem .5rem;border-radius:5px;color:var(--text-muted);transition:all .12s;white-space:nowrap;font-family:inherit; }
+.notif-act-btn { background:transparent;border:1px solid var(--border-color);cursor:pointer;font-size:.75rem;font-weight:600;padding:.25rem .5rem;border-radius:5px;color:var(--text-muted);transition:color .12s, background-color .12s, border-color .12s, box-shadow .12s, opacity .12s;white-space:nowrap;font-family:inherit; }
 .notif-act-btn:hover { background:#f0f7ef;border-color:var(--secondary-color);color:var(--primary-color); }
 .notif-act-btn--del { border-color:#e3b1ad;color:var(--danger); }
 .notif-act-btn--del:hover { background:var(--danger-bg);border-color:var(--danger);color:var(--danger); }
@@ -202,7 +202,7 @@ main.container { width:100%; max-width:1440px; margin:0 auto; flex:1; padding:1.
 
 /* ── Etiquetas de estado (una sola familia: .badge y .sb) ── */
 .badge, .sb {
-  display:inline-flex; align-items:center; gap:.4rem; font-size:.72rem; font-weight:700;
+  display:inline-flex; align-items:center; gap:.4rem; font-size:.75rem; font-weight:700;
   padding:.15rem .65rem; border-radius:999px;
   letter-spacing:.02em; white-space:nowrap; line-height:1.5;
 }
@@ -287,8 +287,10 @@ dialog.confirm-dialog::backdrop { background:rgba(22,46,20,.45); }
 @media (max-width: 480px) {
   .notif-panel { position:fixed; top:64px; right:.5rem; left:.5rem; width:auto; max-width:none; }
 }
+/* Movimiento reducido: se quitan desplazamientos, giros y escalas, pero se conservan los cambios de color, sombra y opacidad
+   para que el estado (hover, foco, selección) y los fundidos de entrada se sigan viendo. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; }
+  *, *::before, *::after { transition-property:color, background-color, border-color, box-shadow, opacity !important; scroll-behavior:auto !important; }
 }
 
 /* Cabecera en pantallas medianas: el chip de usuario no debe empujar el ancho de la página */
@@ -301,3 +303,56 @@ dialog.confirm-dialog::backdrop { background:rgba(22,46,20,.45); }
 
 /* Siglas con nombre completo como ayuda: sin subrayado punteado por defecto del navegador */
 abbr[title] { text-decoration:none; cursor:help; }
+
+/* ── Celular: encabezado en dos filas y menú desplegable ──
+   Fila 1: marca + campana + perfil + Salir. Fila 2: botón con la sección actual que despliega los enlaces. */
+.nav-toggle, .ap-toggle { display:none; }
+.user-chip__name { max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width: 960px) {   /* cubre celulares en horizontal (hasta ~930 px) */
+  .user-chip__name { display:none; }
+  .site-header__inner { gap:.4rem .6rem; }
+  .site-header__brand { order:1; min-width:0; font-size:1rem; gap:.4rem; }
+  .site-header__brand span { overflow:hidden; text-overflow:ellipsis; }
+  .site-header__logo { height:28px; padding:2px 4px; flex-shrink:0; }
+  .site-header__user { order:2; margin-left:auto; gap:.4rem; }
+  .user-chip__badge { max-width:6.5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .btn-logout { padding:.4rem .6rem; }
+
+  .nav-toggle {
+    order:3; display:flex; align-items:center; justify-content:space-between; gap:.5rem; width:100%; min-height:44px;
+    padding:.5rem .85rem; font:inherit; font-size:.9rem; font-weight:700; color:#fff; cursor:pointer;
+    background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.35); border-radius:6px;
+  }
+  .nav-toggle::after, .ap-toggle::after {
+    content:''; width:.5rem; height:.5rem; flex-shrink:0; border-right:2px solid currentColor; border-bottom:2px solid currentColor;
+    transform:rotate(45deg) translateY(-2px); transition:transform .15s;
+  }
+  .nav-toggle[aria-expanded="true"]::after, .ap-toggle[aria-expanded="true"]::after { transform:rotate(-135deg) translateY(-2px); }
+
+  .site-header__nav { order:4; display:none; flex-direction:column; align-items:stretch; gap:.25rem; width:100%; overflow:visible; padding-bottom:0; }
+  .site-header__nav.is-open { display:flex; }
+  .site-header__nav .nav-link { padding:.75rem .85rem; min-height:44px; display:flex; align-items:center; border-radius:6px; }
+  .site-header__nav .nav-link[aria-current="page"] { box-shadow:none; border-radius:6px; }
+}
+
+/* Celular en horizontal (poca altura): el encabezado no queda fijo para dejar espacio al contenido */
+@media (max-height: 500px) and (orientation: landscape) {
+  .site-header { position:static; }
+}
+
+/* ── Pantallas táctiles: objetivos de toque de al menos 44 px ──
+   Solo con puntero táctil (pointer: coarse); en escritorio todo queda igual. El prefijo `body` gana a las reglas de cada página. */
+@media (pointer: coarse) {
+  body .btn, body .btn--sm, body .btn-logout, body .pd__btn, body .pager__link,
+  body .notif-btn-text, body .notif-filter-tab, body .notif-act-btn, body .dest-add-btn, body .an-step { min-height:44px; }
+  body .btn-logout, body .notif-btn-text, body .notif-filter-tab, body .notif-act-btn, body .dest-add-btn { display:inline-flex; align-items:center; justify-content:center; }
+  body .notif-btn { min-width:44px; min-height:44px; }
+  body .pager__link { min-width:44px; }
+  body .modal-close { width:44px; height:44px; }
+  body .login-clave__ver { min-width:44px; min-height:44px; align-items:center; justify-content:center; }
+  body .db-check, body .filter-bar input, body .pz-toolbar select { min-height:44px; }
+  /* Botones de ícono diminutos (×): el área de toque crece sin agrandar el dibujo ni mover el diseño */
+  body .dest-tag button, body .actor-sel-badge button, body .btn-rm { position:relative; }
+  body .dest-tag button::after, body .actor-sel-badge button::after { content:''; position:absolute; inset:-15px -10px; }
+  body .btn-rm::after { content:''; position:absolute; inset:-11px; }
+}

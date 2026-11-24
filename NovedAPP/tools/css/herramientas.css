@@ -1,0 +1,60 @@
+/* tools/css/herramientas.css — Estilos de la página de herramientas (mismos colores de marca que la app). */
+:root {
+    --verde: #047A4C; --verde-hover: #036a41; --verde-oscuro: #035a38;
+    --fondo: #f2f5f1; --tarjeta: #ffffff; --borde: #d4ddd1; --texto: #1a2e18; --suave: #55664f;
+    --aviso-bg: #fff6d6; --aviso-fg: #6b4400; --error-bg: #fdecea; --error-fg: #7f1d1d; --ok-bg: #e6f4e6; --ok-fg: #1a3d18;
+    --log-bg: #12201a; --log-fg: #d9efe2;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-tema="claro"]) {
+        --fondo: #101a14; --tarjeta: #17241c; --borde: #2c4034; --texto: #e5efe8; --suave: #a3b8aa;
+        --aviso-bg: #3b3013; --aviso-fg: #f1d68a; --error-bg: #3d1a18; --error-fg: #f5b7b1; --ok-bg: #143822; --ok-fg: #a8e3bd;
+    }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .88em; background: color-mix(in srgb, var(--texto) 8%, transparent); padding: .05em .35em; border-radius: 4px; }
+
+.cab { background: var(--verde); color: #fff; padding: 1.5rem 1rem; }
+.cab__in, .pag, .pie { max-width: 52rem; margin: 0 auto; }
+.cab h1 { margin: 0 0 .35rem; font-size: 1.5rem; }
+.cab p { margin: 0; opacity: .95; max-width: 60ch; }
+.cab code { background: rgba(255,255,255,.18); color: #fff; }
+
+.pag { padding: 1.25rem 1rem 2rem; display: grid; gap: 1rem; }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 1.1rem 1.25rem 1.25rem; }
+.tarjeta h2 { margin: 0 0 .5rem; font-size: 1.1rem; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.tarjeta p { margin: 0 0 .85rem; max-width: 68ch; }
+.num { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--verde); color: #fff; font-size: .9rem; font-weight: 700; }
+.etq { font-size: .78rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; background: color-mix(in srgb, var(--verde) 14%, transparent); color: var(--verde-oscuro); }
+.etq--sal { font-family: ui-monospace, Consolas, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-tema="claro"]) .etq { color: #8fe0b6; } }
+
+.campos { display: grid; gap: .85rem; margin-bottom: .9rem; }
+.campo { display: grid; gap: .3rem; font-weight: 600; font-size: .92rem; }
+.campo em { font-weight: 400; font-style: normal; color: var(--suave); }
+.campo input[type="file"] { font: inherit; font-weight: 400; padding: .5rem; border: 1.5px dashed var(--borde); border-radius: 8px; background: transparent; color: var(--texto); width: 100%; min-height: 44px; }
+.campo input[type="file"]:hover { border-color: var(--verde); }
+.campo.oculto { display: none; }
+
+.fila { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.btn { font: inherit; font-weight: 600; min-height: 44px; padding: .55rem 1.1rem; border-radius: 8px; border: 1.5px solid var(--borde); background: var(--tarjeta); color: var(--texto); cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--verde); }
+.btn--primario { background: var(--verde); border-color: var(--verde); color: #fff; }
+.btn--primario:hover:not(:disabled) { background: var(--verde-hover); border-color: var(--verde-hover); }
+.btn:disabled { opacity: .55; cursor: progress; }
+:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+
+.estado { font-size: .92rem; color: var(--suave); }
+.estado--ok { color: var(--ok-fg); background: var(--ok-bg); padding: .25rem .6rem; border-radius: 6px; }
+.nota, .aviso { font-size: .9rem; padding: .55rem .75rem; border-radius: 8px; }
+.nota { background: var(--aviso-bg); color: var(--aviso-fg); margin: .75rem 0 0; }
+.aviso { background: var(--aviso-bg); color: var(--aviso-fg); }
+
+.log { margin: .9rem 0 0; padding: .8rem 1rem; background: var(--log-bg); color: var(--log-fg); border-radius: 8px; font: .85rem/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
+.log--error { background: var(--error-bg); color: var(--error-fg); }
+.log .ok { color: #7ee2a8; font-weight: 700; }
+.pie { padding: 0 1rem 2rem; font-size: .85rem; color: var(--suave); }
+@media (max-width: 560px) { .tarjeta { padding: 1rem; } .btn { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }

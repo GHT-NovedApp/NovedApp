@@ -819,6 +819,53 @@ function sedes_sembrar() {
     try { if (ls) ls.setItem('novedapp.sedes.version', NA_SEDES.version); } catch (e) { /* nada */ }
 }
 
+/**
+ * Las cuentas de ERC de Torre de Control (TDC) y Seguridad (SEG) son áreas de GHT: su tipo de actor es GHT y «Torre de Control» /
+ * «Seguridad» son organizaciones suyas. Corrige los usuarios ya guardados en el navegador (una sola vez) sin borrar nada más;
+ * el importador de ERC ya genera los datos así. Solo en modo local.
+ */
+function erc_areas_a_ght() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.areas_ght.version') : null; } catch (e) { /* nada */ }
+    if (previa === '1') return;
+    const usuarios = usuarios_todos(), orgs_usadas = new Set(); let cambios = 0;
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (u.tipo_actor === 'TDC' || u.tipo_actor === 'SEG') { u.tipo_actor = 'GHT'; cambios++; if (u.organizacion) orgs_usadas.add(u.organizacion); }
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const orgs = organizaciones_todas();
+        orgs_usadas.forEach(nombre => {   // la organización debe existir bajo GHT
+            if (!orgs.some(o => o.tipo_actor === 'GHT' && o.nombre === nombre)) orgs.push({ id: _maxId(orgs) + 1, tipo_actor: 'GHT', nombre: nombre, ubicacion: '', activo: true });
+        });
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !((o.tipo_actor === 'TDC' || o.tipo_actor === 'SEG') && !en_uso.has(o.tipo_actor + '|' + o.nombre))));   // retira las de tipo TDC/SEG que quedaron vacías
+    }
+    try { if (ls) ls.setItem('novedapp.areas_ght.version', '1'); } catch (e) { /* nada */ }
+}
+
+/**
+ * Rol en la empresa (cargo) de los usuarios de ERC, desde data/cargos.local.js (generado de «ERC Personas», solo en local).
+ * Se aplica una vez por versión del archivo y solo a quien aún no tiene cargo: no pisa lo que el administrador escribió a mano
+ * ni borra nada más del almacén local. Es información; no cambia permisos.
+ */
+function cargos_sembrar() {
+    if (typeof NA_CARGOS === 'undefined' || !NA_CARGOS || !NA_CARGOS.cargos) return;
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.cargos.version') : null; } catch (e) { /* nada */ }
+    if (previa === NA_CARGOS.version) return;
+    const usuarios = usuarios_todos(); let cambios = 0;
+    Object.keys(NA_CARGOS.cargos).forEach(k => {
+        const u = usuarios[k];
+        if (u && !String(u.rol_organizacional || '').trim()) { u.rol_organizacional = String(NA_CARGOS.cargos[k]).slice(0, 80); cambios++; }
+    });
+    if (cambios) usuarios_escribir(usuarios);
+    try { if (ls) ls.setItem('novedapp.cargos.version', NA_CARGOS.version); } catch (e) { /* nada */ }
+}
+
 // ══ enrutamiento.php ═══════════════════════════════════════════════════════════════════════════════════════════════════
 /** Dado el listado de actores respondentes, los usuarios activos del sistema que deben ser notificados. */
 function enrutamiento_obtener_respondentes_usuarios(actores_respondentes) {

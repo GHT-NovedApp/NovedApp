@@ -42,4 +42,5 @@ tbody tr.pd-activa td { background:var(--surface-tint, #eef5ec); }
   .pd__lbl-mobile { display:inline; }
   .pd__link { display:none; }
 }
-@media (prefers-reduced-motion:reduce) { .pd { animation:none; } }
+@keyframes pd-in-suave { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .pd { animation-name:pd-in-suave; } }
