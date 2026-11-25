@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Clarify | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Clarify | Updated: 2026-11-25 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 
 # Lista de Calidad de la Especificación
@@ -17,10 +17,10 @@
 | 10 | Coherencia entre documentos | ✅ | v2.1: Azure + Node.js en todos los artefactos; sin PHP; Supabase solo como prototipo |
 
 ## Decisiones cerradas el 2026-11-24
-- **Alojamiento:** Azure (App Service Web Site + Web API, Azure SQL, Blob, Key Vault, Application Insights, Communication Services), según `NovedApp_Infraestructura_Azure.docx`.
-- **Lenguaje:** JavaScript en el Web Site y **Node.js** en el Web API; el lenguaje del código actual no cambia; sin PHP.
+- **Alojamiento:** Azure (una App Service con sitio y Web API, Azure SQL, Blob, Key Vault, Application Insights, Communication Services), según `NovedApp_Infraestructura_Azure.docx`.
+- **Lenguaje:** JavaScript en el sitio y **Node.js** en el Web API; el lenguaje del código actual no cambia; sin PHP.
 - **Supabase:** fuera del diseño (solo prototipo).
-- **Web Site:** App Service propio (no Static Web Apps). **Correo:** Azure Communication Services.
+- **Cómputo:** una sola App Service (sitio + API), opción A; no Static Web Apps ni dos apps (D-014). **Correo:** Azure Communication Services.
 
 ## Decisiones funcionales vigentes (noviembre)
 Identidad ERC por sigla y sin nodo; sedes por organización y por usuario; visibilidad por sede; obligatorios terrestres = empresa, placa y conductor; catálogo de 434 tipos de `CAPTURA NOVEDADES V6.19.xlsm`.
@@ -35,3 +35,4 @@ Identidad ERC por sigla y sin nodo; sedes por organización y por usuario; visib
 ## Por resolver al construir
 - Resultado de la prueba de concepto **T-002** (Node.js → Azure SQL con Managed Identity).
 - Versión LTS de Node.js disponible en App Service Linux (`az webapp list-runtimes --os linux`).
+- **Adjuntos:** tipos y tamaños definitivos, meses de retención, quién puede descargar y si se activa antivirus (ver plan D-013, `infraestructura.md` §3b).

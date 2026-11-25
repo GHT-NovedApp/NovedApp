@@ -1,8 +1,9 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Plan | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Plan | Updated: 2026-11-25 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
   v1.0 - Investigación del stack objetivo. Lo no confirmado con documentación oficial se marca "POR VERIFICAR".
   v2.1 - Vuelve a ser vigente (Azure). Se retira todo lo de PHP; el acceso a Azure SQL se investiga desde Node.js.
+  v2.3 - Una sola Web App (D-014): se ajusta la tabla de App Service, la identidad y la observabilidad.
 -->
 
 # Investigación del Stack: Azure App Service + Azure SQL Database
@@ -11,11 +12,11 @@
 > precios se da por confirmada. Todo lo marcado **POR VERIFICAR** debe validarse con la documentación oficial de
 > Microsoft o con el comando indicado antes de fijar la decisión (Fase 0 del plan).
 
-## 1. Azure App Service (Web Site y Web API)
+## 1. Azure App Service (una aplicación: sitio y Web API)
 
 | Tema | Hallazgo | Estado |
 |------|----------|--------|
-| Dos aplicaciones | Web Site y Web API se despliegan como dos *Web Apps* (pueden compartir un App Service Plan en dev/test) | Decisión del plan |
+| Una aplicación | El sitio estático y el Web API se despliegan juntos en una *Web App* (Express sirve `public/` y `/api/v1`) | Decisión D-014 |
 | Slots de despliegue | Los planes Standard o superiores ofrecen slots (*staging*) para despliegue sin interrupción | POR VERIFICAR el nivel mínimo vigente |
 | Runtimes disponibles en Linux | Comando oficial para listarlos: `az webapp list-runtimes --os linux` | Ejecutar en Fase 0 |
 | ASP.NET Core (solo plan B) | Se configura con `DOTNETCORE\|8.0` (ejemplo de la documentación). La disponibilidad de versiones más nuevas se confirma con el comando anterior | POR VERIFICAR para versiones > 8 |
@@ -39,7 +40,7 @@
 | Managed Identity | `tedious`/`mssql` soportan autenticación Microsoft Entra (`azure-active-directory-default`, `azure-active-directory-msi-app-service`) y, en ese modo, **no** se usan usuario ni contraseña | POR VERIFICAR con la versión elegida |
 | Consultas | Parametrizadas siempre (`request.input(...)`); transacciones con `sql.Transaction` para operaciones compuestas | Buena práctica |
 | Hash de contraseñas | `argon2` (Argon2id) para las cuentas propias | Estándar |
-| Plan B | Solo si la prueba falla: API en ASP.NET Core (`Microsoft.Data.SqlClient`, `Authentication=Active Directory Default`), manteniendo el Web Site en JavaScript | Criterio de decisión de D-001 |
+| Plan B | Solo si la prueba falla: API en ASP.NET Core (`Microsoft.Data.SqlClient`, `Authentication=Active Directory Default`), manteniendo el sitio en JavaScript | Criterio de decisión de D-001 |
 
 **Prueba de concepto requerida (T-002):** una Web App Node.js mínima que (1) obtenga la identidad administrada, (2) abra una conexión a una base de pruebas con Entra/Managed Identity, (3) ejecute un `SELECT` y un `INSERT` parametrizados. Si falla, se activa el plan B.
 
@@ -55,13 +56,13 @@
 
 ## 5. Observabilidad y operación
 
-- **Application Insights** (workspace-based) en ambas apps; correlación por `traceId` entre Web Site y Web API.
+- **Application Insights** (workspace-based) en la aplicación; correlación por `traceId` entre las peticiones del sitio y las del API.
 - **Alertas** sugeridas en el plan (disponibilidad, 5xx, latencia p95); umbrales por validar con el PO.
 - **Key Vault** con referencias desde App Settings; Managed Identity de cada app con permiso de lectura de secretos.
 
 ## 6. Mejores prácticas para esta combinación
 
-1. Una identidad administrada **por aplicación**; el Web Site no recibe permisos sobre SQL.
+1. Una identidad administrada para la aplicación, con permisos mínimos sobre SQL (usuario de base de datos propio); el navegador nunca recibe credenciales.
 2. Migraciones de esquema versionadas y ejecutadas desde CI/CD, no a mano.
 3. Despliegue a *staging*, pruebas de humo y *swap* a producción.
 4. Paginación y filtros en SQL; evitar el patrón actual de leer todo y filtrar en memoria.

@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Specify | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Specify | Updated: 2026-11-25 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
   v1.0 - Especificación "as-built" reconstruida leyendo el código v1 (PHP + JSON) y alineada con el
@@ -12,6 +12,11 @@
          Brechas, supuestos, alcance y bitácora actualizados. Sin cambios de intención en US-001…US-013 salvo los marcados «v2.0».
   v2.1 - Alojamiento de vuelta en Azure (App Service Web Site + Web API, Azure SQL, Blob, Communication Services), como en la v1.3 y en
          NovedApp_Infraestructura_Azure.docx. Código en JavaScript (front y Web API en Node.js); sin PHP. Supabase queda solo como prototipo.
+  v2.2 - US-013: criterios de validación por contenido, enlace de descarga temporal y retención; decisión 28 (adjuntos a través del API).
+  v2.3 - Alojamiento: una sola App Service (decisión 29).
+  v2.4 - SC-010 sube a más de 500 usuarios simultáneos; decisión 30.
+  v2.5 - SC-010: 500 usuarios activos y más de 50 simultáneos (corrige la v2.4); decisión 30 reescrita.
+  v2.6 - Ajustes del prototipo (2026-11-25): GHT como tipo de actor (TDC y SEG son áreas), tipo EAI_TERCEROS, cargo precargado desde ERC, usuarios sin empresa conocida, UI móvil y accesible, Tipo de novedad buscable, filtros en cascada en Parametrización; decisiones 31-34.
 -->
 
 # Especificación Funcional: NovedApp — Gestión de Novedades Operativas
@@ -211,6 +216,9 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 - Los archivos se guardan de forma privada: solo los pueden ver o descargar quienes pueden ver la novedad.
 - Los archivos no permitidos o que superan el tamaño máximo se rechazan con un mensaje claro.
 - Quien responde o replica también puede adjuntar a su mensaje del hilo.
+- El tipo de archivo se valida por su contenido real, no solo por la extensión; un archivo renombrado a una extensión permitida se rechaza.
+- Para ver o descargar un archivo se entrega un enlace que vence en pocos minutos; pasado ese tiempo hay que pedirlo de nuevo y se vuelve a comprobar el permiso.
+- Los archivos se conservan según la retención definida (referencia: mientras exista la novedad); los que no quedaron asociados a ninguna novedad se eliminan automáticamente.
 
 **Parámetros configurables (se fijan en la migración):** tipos de archivo permitidos, tamaño máximo, cantidad por mensaje y retención. *Valores de referencia para el arranque:* imágenes (JPG, PNG), PDF, Excel y Word —los que ya admite el formulario—, 10 MB por archivo y 5 por mensaje, conservados mientras exista la novedad.
 **Estado:** el control existe en la pantalla, pero el archivo no se almacena.
@@ -221,8 +229,9 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 
 **Criterios de aceptación**
 - La **sigla** (parte del usuario antes del primer guion) es el **primer filtro del login** y define la organización; puede ser la sigla de una empresa o de una de sus sedes.
-- Los usuarios de ERC entran con perfil automático (reportan y gestionan); `rol = TDC` es torre de control; no se crean administradores desde ERC; los conductores entran como Reportante y se gestionan en la sección «Conductores».
+- Los usuarios de ERC entran con perfil automático (reportan y gestionan); `rol = TDC` es torre de control (las cuentas de Torre de Control y de Seguridad pertenecen al tipo de actor **GHT**, como organizaciones de GHT; v2.6); no se crean administradores desde ERC; los conductores entran como Reportante y se gestionan en la sección «Conductores».
 - Las cuentas propias de NovedApp (admin, torre, demostración) **no llevan sigla** y no pasan por el filtro.
+- *(v2.6)* La empresa de cada usuario se ubica así: (1) tabla de sedes por sigla; (2) tabla de empresas de ERC (`erc_empresas`), donde el tipo de empresa EAI, EAI-TERCERO (organización de tipo **EAI_TERCEROS**, usuario EAI), OTT, GHT o AdC define el tipo de la organización y las empresas GHT pasan a sus usuarios al tipo GHT (alias DAWN → DWF); (3) si la sigla empieza por GHT, la organización GHT; (4) el resto va a la organización **«SIN ORGANIZACIÓN DEFINIDA»** del tipo del usuario, que el administrador reasigna en Parametrización.
 - El **nodo** de ERC no se usa en NovedApp.
 - Las contraseñas de ERC se guardan solo como hash con sal en un archivo local (`erc.local.js`) que no se sube a git; en Azure el login lo valida el Web API (Node.js) contra ERC con un token de solo lectura guardado en Key Vault, con error genérico.
 
@@ -243,7 +252,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 ### US-016: Catálogo real de tipos de novedad — *Implementada en el prototipo; carga a Azure SQL en T-014* — v2.0
 **Como** administrador, **quiero** los tipos de novedad reales de `CAPTURA NOVEDADES V6.19`, **para** operar con la tipificación vigente.
 
-**Criterios de aceptación:** 434 tipos generados por `tools/catalogo/generar_catalogo.py` (hoja de tipificación; la columna L «P» es la tipología); cada tipo con sus actores, causales, grupos y campos tomados de «datos necesarios»; los generados llevan `creado_por = «catalogo V6.19»` y se reemplazan al regenerar; editar un tipo en Parametrización lo marca como propio.
+**Criterios de aceptación:** 434 tipos generados por `la herramienta «Catálogo de novedades» (`tools/index.html`)` (hoja de tipificación; la columna L «P» es la tipología); cada tipo con sus actores, causales, grupos y campos tomados de «datos necesarios»; los generados llevan `creado_por = «catalogo V6.19»` y se reemplazan al regenerar; editar un tipo en Parametrización lo marca como propio.
 **Prioridad:** Must Have
 
 ### US-017: Conductores y cédula — *Implementada* — v2.0
@@ -330,7 +339,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 ## Resumen de Entidades
 
 - **Usuario:** persona con acceso; tiene nombre, usuario, cargo (rol en la empresa), actor, organización, permiso del sistema, estado y —si es torre— si puede parametrizar.
-- **Organización (finca):** entidad que pertenece a un **tipo de actor** (EAI, CEDI, AdC, OTT…), con estado, **sigla** y una o más **sedes** (v2.0).
+- **Organización (finca):** entidad que pertenece a un **tipo de actor** (EAI, EAI_TERCEROS, GHT, CEDI, AdC, OTT…), con estado, **sigla** y una o más **sedes** (v2.0).
 - **Sede:** unidad de una organización (código, nombre, activa) que limita la visibilidad de los usuarios (v2.0).
 - **Tipo de actor:** categoría de participante en la cadena; determina quién reporta, responde o es etiquetado.
 - **Tipo de operación:** modalidad de la operación (Exportación, Importación, MVCS…).
@@ -356,7 +365,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 - **SC-007:** Todas las pantallas se usan sin desplazamiento horizontal desde un celular de 375 px y cumplen contraste AA.
 - **SC-008 (meta del PO):** **Todas** las novedades operativas se registran por NovedApp (cero novedades operativas gestionadas fuera del sistema).
 - **SC-009 (meta del PO):** La aplicación es fácil de usar: un usuario nuevo completa su tarea principal sin capacitación previa (se mide con SC-005 y con observación de los primeros usuarios de prueba).
-- **SC-010 (meta del PO):** **Más de 50 personas** pueden usarla al mismo tiempo sin degradación perceptible.
+- **SC-010 (meta del PO):** La base es de **500 usuarios activos**; **más de 50 personas** pueden usarla al mismo tiempo sin degradación perceptible.
 
 ---
 
@@ -371,7 +380,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 - *(v2.0)* La autenticación usa usuarios de ERC (sigla en el nombre) y **cuentas propias** de NovedApp (admin, torre, demostración); no hay SSO por ahora.
 
 ### Dependencias
-- Azure App Service (Web Site y Web API en Node.js), Azure SQL Database (repositorio y cuentas propias), Azure Blob Storage (adjuntos), Key Vault y Application Insights.
+- Azure App Service (una aplicación con sitio y Web API en Node.js), Azure SQL Database (repositorio y cuentas propias), Azure Blob Storage (adjuntos), Key Vault y Application Insights.
 - ERC: JSON de usuarios (local) y, después, token de solo lectura de su base (Jorge Murcia).
 - *(Diferido hasta que el PO lo active)* Azure Communication Services Email con dominio propio (SPF, DKIM, DMARC); falta definir quién configura el DNS (D-010).
 
@@ -381,7 +390,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 
 ### Dentro del alcance (versión actual y migración)
 - Todo lo descrito en US-001 a US-018.
-- Migración a Azure (plan v2.1): Web Site y Web API en App Service, Azure SQL con sedes/sigla/cédula, carga del catálogo y las sedes, y login con ERC en el Web API.
+- Migración a Azure (plan v2.1): sitio y Web API en una sola App Service, Azure SQL con sedes/sigla/cédula, carga del catálogo y las sedes, y login con ERC en el Web API.
 
 ### Fuera del alcance
 - Aplicación móvil nativa.
@@ -412,7 +421,7 @@ si se renombra una organización se actualiza en sus usuarios; las inactivas no 
 | G-9 | La visibilidad por sedes solo existe en el cliente; en Azure debe aplicarla el Web API y el esquema necesita sigla, sedes y cédula | Visibilidad incorrecta en servidor | T-010, T-057 |
 | G-10 | Panel lateral no refresca KPIs; alerta de respuesta ignora autor; sin avisos a compañeros de organización | UX / avisos incompletos | P-01…P-03 |
 | G-11 | Causal nunca obligatoria; adjuntos se descartan en modo local; Cancelar sin confirmación | Calidad de datos | P-05, P-08, P-06 |
-| G-12 | 28 organizaciones «(por asignar)» y 45 usuarios con siglas fuera del CSV; `FF-BQ` con guion | Usuarios sin sede | T-018 |
+| G-12 | *(v2.6)* Quedaron 16 usuarios de ERC sin empresa conocida (TZ, COO, GRSAC, PRUEBA, GRTSS, TEC, ADC; GHTL y GHTGH pasan a GHT): están en «SIN ORGANIZACIÓN DEFINIDA»; `FF-BQ` con guion | Usuarios sin sede ni empresa real | T-018 |
 
 ---
 
@@ -426,7 +435,7 @@ Por decisión del PO (2026-10-22), estos tres puntos **no son decisiones abierta
 
 | Parámetro | Qué incluye | Dónde vive | Efecto en el producto |
 |-----------|-------------|------------|-----------------------|
-| **Política de contraseñas** | Largo, complejidad, caducidad, intentos, bloqueo y recuperación | Configuración del API (tabla `Configuracion` o App Settings) | US-001, US-010; el Web Site lee las reglas del API, no las repite |
+| **Política de contraseñas** | Largo, complejidad, caducidad, intentos, bloqueo y recuperación | Configuración del API (tabla `Configuracion` o App Settings) | US-001, US-010; el sitio lee las reglas del API, no las repite |
 | **Límites de adjuntos** | Tipos permitidos, tamaño máximo, cantidad por mensaje y retención | Configuración del API | US-013; mismos límites en cliente y servidor |
 | **Integración de correo** | Proveedor/API, remitente y si está habilitada (hoy: no) | Configuración del API + interfaz de notificación con implementación nula | Copia por correo y correos externos se activan sin tocar el sistema cuando se conecte la API |
 
@@ -436,7 +445,7 @@ Mientras no se fijen, la aplicación usa los **valores de referencia** de este d
 
 | # | Pregunta | Respuesta | Fecha | Impacto |
 |---|----------|-----------|-------|---------|
-| 1 | ¿Qué plataforma de cómputo y datos se usará? | Azure App Service (Web Site y Web API) y Azure SQL Database | 2026-10-21 | `constitution.md`, `plan.md`, `data-model.md` |
+| 1 | ¿Qué plataforma de cómputo y datos se usará? | Azure App Service (Web Site y Web API) y Azure SQL Database *(ajustada: una sola App Service, ver fila 29)* | 2026-10-21 | `constitution.md`, `plan.md`, `data-model.md` |
 | 2 | ¿Qué hacer si una cuenta OTT reporta? | No influye en la obligatoriedad de datos terrestres; solo cuenta el usuario etiquetado | 2026-10 | FR-014 |
 | 3 | ¿Admin/torre ven todos los tipos de novedad al registrar? | Sí | 2026-10 | US-002 |
 | 4 | ¿Un tipo de novedad puede pertenecer a varias tipologías? | No: una sola (se revirtió la selección múltiple, 2026-10-22) | 2026-10-22 | FR-043 |
@@ -445,14 +454,14 @@ Mientras no se fijen, la aplicación usa los **valores de referencia** de este d
 | 7 | ¿Qué hacer con el catálogo heredado de 471 tipos y los demás datos maestros? | Se entregan completos en una plantilla de carga masiva antes de las pruebas funcionales | 2026-10-21 | Plan, `docs/plantillas/`, tareas T-017 y T-018 |
 | 8 | Política de contraseñas | Parámetro de configuración; se fija en la migración (PO, 2026-10-22) | 2026-10-22 | FR-006, constitución Art. IV |
 | 9 | ¿Qué actores se ofrecen al etiquetar si el tipo no define etiquetables? | El listado completo de actores externos a la novedad | 2026-10-21 | US-002, FR-015 |
-| 10 | Metas de éxito | Todas las novedades operativas por NovedApp; facilidad de uso; más de 50 usuarios simultáneos | 2026-10-21 | SC-008, SC-009, SC-010; Art. VIII |
+| 10 | Metas de éxito | Todas las novedades operativas por NovedApp; facilidad de uso; más de 50 usuarios simultáneos *(se precisa con la base de 500 usuarios activos, ver fila 30)* | 2026-10-21 | SC-008, SC-009, SC-010; Art. VIII |
 | 11 | ¿Catálogo editable de Causas? | Se carga primero con la plantilla; si será campo editable se decide más adelante | 2026-10-21 | Entidad Causa, `data-model.md` |
 | 12 | CL-001 · ¿Cómo inician sesión los usuarios? | **Solo cuentas propias** de NovedApp | 2026-10-21 | US-001, US-010, constitución Art. VII, plantilla (hoja Usuario) |
 | 13 | CL-002 · ¿Se implementan los adjuntos? | **Sí**, guardados en Azure Blob Storage | 2026-10-21 | US-013, FR-018, plan D-003 |
 | 14 | CL-003 · ¿Qué se hace con "enviar copia por correo" y los correos externos? | **Se incorpora más adelante**, cuando se conecte una API para esa función | 2026-10-21 | Alcance, US-013 (nota) |
-| 15 | D-001 · ¿Lenguaje del Web API y del Web Site? | ~~PHP en ambos~~ **Reemplazada el 2026-11-24:** JavaScript (Node.js) en el Web API y en el Web Site; sin PHP | 2026-10-21 | Plan, constitución |
+| 15 | D-001 · ¿Lenguaje del Web API y del Web Site? | ~~PHP en ambos~~ **Reemplazada el 2026-11-24:** JavaScript (Node.js) en el Web API y en el sitio; sin PHP | 2026-10-21 | Plan, constitución |
 | 16 | ¿Qué hacer con los límites de adjuntos y el envío de correo? | También son **parámetros de configuración** que se definen al migrar, según sus requerimientos; el correo se integra detrás de una interfaz | 2026-10-22 | FR-006, US-013, plan §Parámetros |
-| 17 | ¿Plataforma? *(ratifica la fila 1)* | **Azure** (App Service para Web Site y Web API, Azure SQL, Blob, Key Vault, App Insights, Communication Services). Supabase fue solo el prototipo | 2026-11-24 | Constitución enmienda 6, plan D-004 |
+| 17 | ¿Plataforma? *(ratifica la fila 1)* | **Azure** (una App Service con sitio y Web API, Azure SQL, Blob, Key Vault, App Insights, Communication Services). Supabase fue solo el prototipo | 2026-11-24 | Constitución enmienda 6, plan D-004 |
 | 18 | ¿Cómo se identifican los usuarios de ERC? | Usuario `SIGLA-nombre`; la sigla es la empresa; carga inicial desde JSON con hash y luego token de solo lectura en el Web API | 2026-11-05 | US-014, D-005 |
 | 19 | ¿Se usa el nodo de ERC? | **No**, no es para NovedApp | 2026-11-11 | US-014, D-006 |
 | 20 | ¿Cómo se modelan las sedes? | Organización con varias sedes; usuario con sedes con acceso (vacío = todas); selector de sede en Nueva novedad | 2026-11-11 | US-015, FR-053…056 |
@@ -462,4 +471,11 @@ Mientras no se fijen, la aplicación usa los **valores de referencia** de este d
 | 24 | ¿Correo y visibilidad por empresa? | Correo con Resend y dominio de GHT (falta el DNS); visibilidad por empresa «puede ser», sin cerrar | 2026-11-05 | D-010, D-011 |
 | 25 | ¿Lenguaje del Web API sin PHP? | **Node.js** (JavaScript/TypeScript), el mismo lenguaje del front | 2026-11-24 | D-001, plan |
 | 26 | ¿Qué pasa con Supabase? | Sale del diseño: Postgres→Azure SQL, Auth→cuentas propias con hash, Storage→Blob, funciones→Web API | 2026-11-24 | Plan D-004 |
-| 27 | ¿Cómo se aloja el Web Site y qué proveedor de correo? | App Service propio (Node sirve el sitio estático); correo con Azure Communication Services | 2026-11-24 | Plan, `infraestructura.md` |
+| 27 | ¿Cómo se aloja el Web Site y qué proveedor de correo? | App Service propio (Node sirve el sitio estático) *(ajustada por la fila 29)*; correo con Azure Communication Services | 2026-11-24 | Plan, `infraestructura.md` |
+| 28 | ¿Cómo se implementan los adjuntos? | Subida a través del Web API (validación por contenido, límites de `Configuracion`), Blob privado con nombre GUID, descarga con URL SAS corta, ciclo de vida para huérfanos y retención; antivirus opcional (costo sin verificar); subida directa con SAS queda como evolución | 2026-11-24 | US-013, FR-018, plan D-013, `infraestructura.md` §3b |
+| 29 | ¿Dos aplicaciones (Web Site y Web API) o una? *(reemplaza la fila 27 en lo del Web Site)* | **Una sola App Service** que sirve el sitio estático y el Web API; separación solo en el código (opción A) | 2026-11-24 | Plan D-014, constitución enmienda 7, `infraestructura.md` |
+| 30 | ¿Cuántos usuarios usarán NovedApp y cuántos a la vez? | **500 usuarios activos**, con **cerca de 50 simultáneos** (más de 50 sin degradación); prueba de carga con 75; costos en `infraestructura.md` §10 | 2026-11-24 | SC-010, Art. VIII, enmienda 8, T-091 |
+| 31 | ¿Qué tipo de actor tienen Torre de Control y Seguridad? | **GHT** (TDC y SEG son áreas de GHT, organizaciones del tipo GHT); sus permisos no cambian | 2026-11-25 | US-014, constitución enmienda 9 |
+| 32 | ¿Cómo se tratan las empresas «EAI-TERCERO» de ERC? | Organización de tipo **EAI_TERCEROS**; los usuarios siguen siendo EAI. Solo las empresas GHT (p. ej. VCA) pasan sus usuarios al tipo GHT | 2026-11-25 | US-014 |
+| 33 | ¿Y los usuarios cuya empresa no se conoce? | Sigla que empieza por GHT → organización GHT; el resto → «SIN ORGANIZACIÓN DEFINIDA» (del tipo del usuario), para reasignar | 2026-11-25 | US-014, G-12 |
+| 34 | ¿Cómo se completa el cargo y qué ajustes de pantalla se hicieron? | El cargo (rol en la empresa, solo informativo, hasta 80 caracteres) se precarga desde «ERC Personas» sin pisar lo escrito a mano. Se añadieron el menú móvil del encabezado, la vista horizontal sin recortes, Tipo de novedad en orden alfabético y con búsqueda, y filtros en cascada (tipo de actor → organización) en Parametrización | 2026-11-24 | US-002, US-007…US-011 |
