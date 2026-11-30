@@ -35,4 +35,7 @@ Los módulos de `js/` no tocan la página: reciben los datos y devuelven el text
 ## Importante
 - `erc.local.js`, `cargos.local.js` y `empresas_erc.local.js` **no se suben a git** (`.gitignore`); la app los carga solo desde `localhost` o `file://`.
 - Al reemplazar `erc.local.js`, la app reinicia el almacén local del navegador (se pierden las pruebas guardadas en él). La página pide confirmación antes.
+- **Esto no es seguridad real.** Los permisos y la autenticación de la app viven en el navegador (JavaScript y localStorage): cualquiera puede alterarlos desde la consola. Es una limitación de la demo estática; la protección real debe ser la del servidor (políticas de acceso del backend).
+- **Hash de claves de demostración.** `hashClave` (`js/nucleo.js`) usa SHA-256 con sal y una sola iteración, y la app acepta `password` en texto plano en las cuentas sembradas. Sirve para no guardar claves legibles en `erc.local.js`, no para resistir un ataque. Si este código llegara a producción sin backend, hay que pasar a PBKDF2 (o similar) y migrar los hashes.
+- La herramienta de catálogo rechaza libros de más de 50 MB y partes que descompriman a más de 200 MB.
 - El libro de Excel debe tener la hoja «TIPIFICACION NOVEDADES» con la novedad en la columna K y la tipología en la L. Si el libro no encaja, la herramienta lo avisa y **no sobrescribe** `catalogo.js`.

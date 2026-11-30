@@ -25,12 +25,25 @@
     const ACRONIMOS = new Set(['EAI', 'EC', 'MAWB', 'HAWB', 'OTT', 'OTT-A', 'OCA', 'OTA', 'UC', 'SST', 'AWB', 'CC', 'ARL', 'ADC', 'USDA', 'FO', 'ICA', 'CEDI', 'CECO', "EAI'S", 'DIAN', 'CBP', 'AMS']);
 
     // ── Lectura del libro de Excel (ZIP + XML) ────────────────────────────────────────────────────────────────
+    // Topes contra libros malformados o maliciosos (zip bomb): un libro real de catálogo pesa pocos MB.
+    const MAX_LIBRO = 50 * 1024 * 1024, MAX_PARTE = 200 * 1024 * 1024;
     async function inflar(datos) {
-        const flujo = new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return new Uint8Array(await new Response(flujo).arrayBuffer());
+        const lector = new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        const trozos = []; let total = 0;
+        for (;;) {
+            const { done, value } = await lector.read();
+            if (done) break;
+            total += value.length;
+            if (total > MAX_PARTE) { await lector.cancel(); throw new Error('El libro descomprime a un tamaño excesivo; se rechaza por seguridad.'); }
+            trozos.push(value);
+        }
+        const salida = new Uint8Array(total); let p = 0;
+        trozos.forEach(t => { salida.set(t, p); p += t.length; });
+        return salida;
     }
     /** Devuelve Map nombre-de-archivo → () => Promise<Uint8Array> con el contenido descomprimido. */
     function abrirZip(bytes) {
+        if (bytes.length > MAX_LIBRO) throw new Error('El archivo supera los ' + (MAX_LIBRO / 1048576) + ' MB; no parece un libro de catálogo.');
         const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let fin = -1;
         for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; }
@@ -94,7 +107,8 @@
                         vals.set(numeroColumna(ref), typeof x === 'string' ? x.trim() : (x == null ? '' : x));
                     }
                     if (vals.size) {
-                        const m = Math.max(...vals.keys()) + 1, fila = [];
+                        let m = 0; vals.forEach((_, c) => { if (c >= m) m = c + 1; });   // sin spread: no revienta con filas muy anchas
+                        const fila = [];
                         for (let i = 0; i < m; i++) fila.push(vals.has(i) ? vals.get(i) : '');
                         filas.push(fila);
                     }
