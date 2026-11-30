@@ -211,7 +211,14 @@
             "  try {   // si el archivo cambió, se vuelve a sembrar el almacén local del navegador\n" +
             "    var ls = window.localStorage;\n" +
             "    if (ls.getItem('novedapp.erc.version') !== d.version) {\n" +
-            "      Object.keys(ls).filter(function (k) { return k.indexOf('novedapp.') === 0; }).forEach(function (k) { ls.removeItem(k); });\n" +
+            "      var claves = Object.keys(ls).filter(function (k) { return k.indexOf('novedapp.') === 0; });\n" +
+            "      try {   // respaldo del último almacén (una sola copia, fuera del prefijo novedapp.): si falla o no cabe, se sigue sin él\n" +
+            "        if (claves.length) {\n" +
+            "          var datos = {}; claves.forEach(function (k) { datos[k] = ls.getItem(k); });\n" +
+            "          ls.setItem('na_respaldo_erc', JSON.stringify({ fecha: new Date().toISOString(), version_anterior: ls.getItem('novedapp.erc.version'), datos: datos }));\n" +
+            "        }\n" +
+            "      } catch (e) { /* sin espacio para el respaldo */ }\n" +
+            "      claves.forEach(function (k) { ls.removeItem(k); });\n" +
             "      ls.setItem('novedapp.erc.version', d.version);\n" +
             "    }\n" +
             "  } catch (e) { /* sin almacenamiento: se usa la memoria */ }\n" +
