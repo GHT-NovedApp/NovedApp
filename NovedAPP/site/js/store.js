@@ -833,7 +833,8 @@ function empresas_erc_sembrar() {
     try { previa = ls ? ls.getItem('novedapp.empresas_erc.version') : null; } catch (e) { /* nada */ }
     if (previa === NA_EMPRESAS_ERC.version) return;
     const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
-    const provisional = t => /\(por asignar\)$/i.test(String(t || ''));
+    const SIN = 'SIN ORGANIZACIÓN DEFINIDA';
+    const provisional = t => /\(por asignar\)$/i.test(String(t || '')) || String(t || '') === SIN;   // «SIN ORGANIZACIÓN DEFINIDA» también se reubica si llega una tabla de empresas nueva
     const usuarios = usuarios_todos(), orgs = organizaciones_todas(); let cambios = 0;
     Object.keys(usuarios).forEach(k => {
         const u = usuarios[k];

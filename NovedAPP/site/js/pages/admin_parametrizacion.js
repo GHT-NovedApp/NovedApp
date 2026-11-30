@@ -342,7 +342,7 @@
                 let n = 0, total = 0;
                 filas.forEach(tr => {
                     const delGrupo = tr.dataset.grupo === grupo; if (delGrupo) total++;
-                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!t || tr.dataset.tipo === t) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
+                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!t || tr.dataset.tipo === t) && (!o || claveOrg(tr) === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
                     tr.hidden = !ok; if (ok) n++;
                 });
                 $('pz-count').textContent = n + ' de ' + total + (grupo === 'conductor' ? ' conductores' : ' usuarios');
@@ -358,6 +358,7 @@
             document.querySelectorAll('.pz-grupo').forEach(b => b.addEventListener('click', () => cambiarGrupo(b.dataset.grupo)));
             // Filtros en cascada: Tipo de actor -> Organización (solo las de ese tipo) -> Rol (solo los de lo elegido).
             // Las opciones salen de las filas de la sección activa (Usuarios o Conductores), con su cantidad, así ninguna da 0 resultados.
+            const claveOrg = tr => (tr.dataset.tipo || '') + '|' + (tr.dataset.org || '');   // valor del filtro de organización
             function poblarFiltros() {
                 const selT = $('pz-f-tipo'), selO = $('pz-f-org'), tPrev = selT.value, oPrev = selO.value;
                 const delGrupo = filas.filter(tr => tr.dataset.grupo === grupo);
@@ -367,18 +368,25 @@
                     Array.from(tipos.keys()).sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })).map(k => '<option value="' + h(k) + '">' + h(k) + ' (' + tipos.get(k) + ')</option>').join('');
                 selT.value = tipos.has(tPrev) ? tPrev : '';
                 const t = selT.value;
-                const orgs = contar(delGrupo.filter(tr => !t || tr.dataset.tipo === t), 'org');
+                // La opción se identifica por tipo + nombre: dos organizaciones homónimas de distinto tipo no se mezclan
+                const orgs = new Map();
+                delGrupo.filter(tr => !t || tr.dataset.tipo === t).forEach(tr => {
+                    if (!tr.dataset.org) return;
+                    const k = claveOrg(tr), m = orgs.get(k);
+                    if (m) m.n++; else orgs.set(k, { n: 1, nombre: tr.dataset.org, tipo: tr.dataset.tipo });
+                });
                 const prov = x => /\(por asignar\)$/i.test(x) ? 1 : 0;   // las provisionales van al final
+                const orden = (a, b) => prov(orgs.get(a).nombre) - prov(orgs.get(b).nombre) || orgs.get(a).nombre.localeCompare(orgs.get(b).nombre, 'es', { numeric: true, sensitivity: 'base' }) || orgs.get(a).tipo.localeCompare(orgs.get(b).tipo, 'es');
                 selO.innerHTML = '<option value="">' + (t ? 'Todas las organizaciones de ' + h(t) : 'Todas las organizaciones') + '</option>' +
-                    Array.from(orgs.keys()).sort((a, b) => prov(a) - prov(b) || a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' }))
-                        .map(k => '<option value="' + h(k) + '">' + h(k) + ' (' + orgs.get(k) + ')</option>').join('');
+                    Array.from(orgs.keys()).sort(orden)
+                        .map(k => { const m = orgs.get(k); return '<option value="' + h(k) + '">' + h(m.nombre) + (t ? '' : ' · ' + h(m.tipo)) + ' (' + m.n + ')</option>'; }).join('');
                 selO.value = orgs.has(oPrev) ? oPrev : '';
             }
             // El filtro de rol es un subfiltro: ofrece los roles de los usuarios del tipo y la organización elegidos
             function actualizarRoles() {
                 const org = $('pz-f-org').value, tipo = $('pz-f-tipo').value, sel = $('pz-f-cargo'), previo = sel.value;
                 if (!org && !tipo) { sel.innerHTML = '<option value="">Rol: elige un tipo u organización</option>'; sel.disabled = true; return; }
-                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.grupo === grupo && (!tipo || tr.dataset.tipo === tipo) && (!org || tr.dataset.org === org)).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
+                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.grupo === grupo && (!tipo || tr.dataset.tipo === tipo) && (!org || claveOrg(tr) === org)).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
                 sel.innerHTML = '<option value="">' + (org ? 'Todos los roles de esta organización' : 'Todos los roles de ' + h(tipo)) + '</option>' +
                     roles.map(r => '<option value="' + (r === '' ? '\u0000sin' : h(r)) + '">' + (r === '' ? 'Sin definir' : h(r)) + '</option>').join('');
                 sel.disabled = false;

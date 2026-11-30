@@ -4,6 +4,7 @@
 'use strict';
 (function () {
     const ACTORES_TERRESTRE = ['OTT', 'OTT_TERCEROS'];
+    let _limpiarCombo = null;   // retira los listeners de window del combobox de tipo al montar de nuevo
     let _tickFecha = null;   // intervalo del reloj; se limpia en cada mount
     let _catalogoPintado = null;   // catálogo armado en render(); mount() lo reutiliza en vez de construirlo otra vez
 
@@ -661,7 +662,7 @@
             const sel = $('tipo_novedad'), inp = $('tipo_novedad_buscar'), ul = $('tipo_novedad_lista');
             if (!sel || !inp || !ul) return;
             const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // sin tildes ni mayúsculas
-            let items = [], visibles = [], activo = -1, abierta = false;
+            let items = [], visibles = [], activo = -1, abierta = false, previo = '';   // previo: tipo elegido antes de empezar a escribir
 
             const etiqueta = () => { const o = sel.options[sel.selectedIndex]; return o && o.value ? o.textContent : ''; };
             const leer = () => { items = Array.from(sel.options).filter(o => o.value).map(o => ({ value: o.value, texto: o.textContent, n: norm(o.textContent) })); };
@@ -699,15 +700,20 @@
             function cerrar(restaurar) {
                 ul.hidden = true; abierta = false;
                 inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant');
-                if (restaurar) inp.value = etiqueta();   // texto escrito sin elegir: vuelve a lo último elegido
+                if (restaurar) {   // texto escrito sin elegir: vuelve a lo último elegido (el resto del formulario nunca se enteró del vaciado)
+                    if (!sel.value && previo) sel.value = previo;
+                    previo = ''; inp.value = etiqueta(); validez();
+                }
             }
             function elegir(i) {
                 const it = visibles[i]; if (!it) return;
+                previo = '';
                 sel.value = it.value;
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
                 inp.value = it.texto; validez(); cerrar(false);
             }
             function refrescar() {   // las opciones o el bloqueo del <select> cambiaron (tipología nueva, operación nueva…)
+                previo = '';
                 leer();
                 inp.disabled = sel.disabled;
                 inp.value = etiqueta(); validez();
@@ -716,7 +722,7 @@
 
             inp.addEventListener('focus', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
             inp.addEventListener('click', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
-            inp.addEventListener('input', () => { sel.value = ''; validez(); abrir(inp.value); });
+            inp.addEventListener('input', () => { if (sel.value) previo = sel.value; sel.value = ''; validez(); abrir(inp.value); });
             inp.addEventListener('blur', () => { if (abierta) cerrar(true); });
             inp.addEventListener('keydown', e => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -732,9 +738,13 @@
             });
             ul.addEventListener('mousedown', e => e.preventDefault());   // el campo conserva el foco al tocar la lista
             ul.addEventListener('click', e => { const li = e.target.closest && e.target.closest('.cb__op'); if (li) elegir(parseInt(li.dataset.i, 10)); });
-            window.addEventListener('resize', () => { if (abierta) posicionar(); });
-            window.addEventListener('scroll', () => { if (abierta) posicionar(); }, true);
-            new MutationObserver(refrescar).observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+            // Los listeners de window y el observer se retiran al volver a montar la página (antes se acumulaban en cada visita)
+            if (_limpiarCombo) _limpiarCombo();
+            const ctl = new AbortController(), obs = new MutationObserver(refrescar);
+            window.addEventListener('resize', () => { if (abierta) posicionar(); }, { signal: ctl.signal });
+            window.addEventListener('scroll', () => { if (abierta) posicionar(); }, { capture: true, signal: ctl.signal });
+            obs.observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+            _limpiarCombo = () => { ctl.abort(); obs.disconnect(); _limpiarCombo = null; };
             refrescar();
         })();
 
