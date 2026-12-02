@@ -16,6 +16,17 @@
 .pz-toolbar select { min-height:38px; padding:.3rem .6rem; font:inherit; font-size:.85rem; border:1px solid var(--pz-border); border-radius:6px; background:#fff; color:var(--text-main); }
 .pz-search input:focus, .pz-toolbar select:focus { border-color:var(--secondary-dark); }
 .pz-nuevo { margin-left:auto; }
+/* Acciones de la barra (Organizaciones): «Completar desde ERC» junto a «+ Nueva organización», alineadas a la derecha con los mismos botones .btn */
+.pz-toolbar__acciones { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-left:auto; }
+.pz-toolbar__acciones .pz-nuevo { margin-left:0; }
+.pz-erc-btn { display:inline-flex; align-items:center; gap:.45rem; }
+.pz-erc-n { display:inline-block; min-width:1.4rem; padding:0 .4rem; border-radius:99px; background:var(--primary-color); color:#fff; font-size:.72rem; font-weight:700; line-height:1.35rem; text-align:center; }
+/* Resumen del diálogo «Completar desde ERC» */
+.pz-erc-resumen { list-style:none; margin:.2rem 0 .8rem; padding:0; display:grid; gap:.25rem; font-size:.88rem; }
+.pz-erc-resumen li { padding:.35rem .65rem; background:var(--surface-tint); border:1px solid var(--pz-border); border-radius:6px; }
+.pz-erc-titulo { margin:.7rem 0 .3rem; font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); }
+.pz-erc-lista .pz-sigla { margin-left:0; margin-right:.35rem; }
+.pz-erc-lista { list-style:none; margin:0 0 .4rem; padding:0; display:grid; gap:.2rem; font-size:.84rem; }
 .pz-count { font-size:.8rem; color:var(--text-muted); margin-bottom:.6rem; }
 .pz-empty-msg { text-align:center; color:var(--text-muted); padding:2rem 1rem; }
 
@@ -95,6 +106,8 @@
 
 @media (max-width: 700px) {
   .pz-nuevo { margin-left:0; width:100%; }
+  .pz-toolbar__acciones { margin-left:0; width:100%; }
+  .pz-toolbar__acciones .btn { flex:1 1 100%; justify-content:center; }
   .pz-grid, .pz-perms { grid-template-columns:1fr; }
   .pz-actions { justify-content:flex-start; }
   .pz-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }

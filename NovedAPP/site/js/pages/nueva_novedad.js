@@ -4,7 +4,7 @@
 'use strict';
 (function () {
     const ACTORES_TERRESTRE = ['OTT', 'OTT_TERCEROS'];
-    let _limpiarCombo = null;   // retira los listeners de window del combobox de tipo al montar de nuevo
+    let _limpiarCombos = [];   // retira los listeners de window de las listas con búsqueda al montar de nuevo
     let _tickFecha = null;   // intervalo del reloj; se limpia en cada mount
     let _catalogoPintado = null;   // catálogo armado en render(); mount() lo reutiliza en vez de construirlo otra vez
 
@@ -22,7 +22,7 @@
         const todos = usuarios_todos();
         Object.keys(todos).forEach(uname => {
             const u = todos[uname];
-            if (u.activo) activos.push({ usuario: uname, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion });
+            if (u.activo) activos.push({ usuario: uname, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion, sedes: Array.isArray(u.sedes) ? u.sedes : [] });
         });
         const usuarios_de = actores => activos.filter(x => actores.includes(x.tipo_actor)).map(x => Object.assign({}, x));
         Object.keys(cat).forEach(titulo => {
@@ -176,9 +176,15 @@
           </div>
           <div>
             <span class="dest-label">Usuario Principal <span class="req">*</span></span>
-            <select id="sel-usuario-resp" name="destinatario_principal" class="dest-sel" disabled>
-              <option value="">Seleccione primero un actor...</option>
-            </select>
+            <div class="cb" id="cb-usuario-resp">
+              <input type="text" id="usuario_resp_buscar" class="dest-sel cb__input" role="combobox" aria-expanded="false" aria-controls="usuario_resp_lista" aria-autocomplete="list" aria-label="Usuario principal: escribe para buscar" autocomplete="off" spellcheck="false" placeholder="Seleccione primero un actor..." disabled>
+              <ul id="usuario_resp_lista" class="cb__lista" role="listbox" aria-label="Empresas y sedes" hidden></ul>
+              <select id="sel-usuario-resp" class="cb__select" tabindex="-1" aria-hidden="true" disabled>
+                <option value="">Seleccione primero un actor...</option>
+              </select>
+            </div>
+            <input type="hidden" name="destinatario_principal" id="destinatario-principal" value="">
+            <input type="hidden" name="destino_json" id="destino-json" value="">
           </div>
           <button type="button" class="dest-add-btn" id="btn-agregar-mas" style="height:34px" hidden>
             + Etiquetar otro actor
@@ -577,7 +583,7 @@
             else if (actores.length === 1) { actor = actores[0]; motivo = 'Propuesto: es el único actor que responde este tipo de novedad.'; }
             if (!actor || !Array.from(selA.options).some(o => o.value === actor)) return;
             selA.value = actor; cargarUsuariosRespondentes();
-            if (usuario && Array.from(selU.options).some(o => o.value === usuario)) { selU.value = usuario; actualizarDestinatarios(); }
+            if (usuario && Array.from(selU.options).some(o => o.value === usuario)) { selU.value = usuario; selU.dispatchEvent(new Event('cb:sync')); actualizarDestinatarios(); }
             else if (ult && usuario) motivo = 'Propuesto el actor de la última vez; elige el usuario.';
             if (hint) { hint.textContent = motivo; hint.hidden = false; }
         }
@@ -656,17 +662,21 @@
             cargarCausales(causales); cargarRespondentes(actores, usuarios, etiq, usuariosEtiq);
         });
 
-        // ── «Tipo de Novedad»: lista con búsqueda mientras se escribe ──────────────────────────────────────────────────
-        // El <select id="tipo_novedad"> sigue siendo la fuente de datos (opciones, valor, evento change); esto es solo la interfaz de búsqueda.
-        (function () {
-            const sel = $('tipo_novedad'), inp = $('tipo_novedad_buscar'), ul = $('tipo_novedad_lista');
+        // ── Listas con búsqueda mientras se escribe: «Tipo de Novedad» y «Usuario Principal» ───────────────────────────────
+        // El <select> real sigue siendo la fuente de datos (opciones, valor, evento change); esto es solo la interfaz de búsqueda.
+        // cfg: { selectId, inputId, listId, requerido, mensaje, placeholderDeOpcion }
+        //   requerido: el campo bloquea el envío mientras no se elija una opción (mensaje = texto del aviso del navegador).
+        //   placeholderDeOpcion: el texto de ayuda es el de la primera opción del <select> («Seleccione primero un actor…»).
+        // Para cambiar el valor desde código: sel.value = x; sel.dispatchEvent(new Event('cb:sync')).
+        function crearCombo(cfg) {
+            const sel = $(cfg.selectId), inp = $(cfg.inputId), ul = $(cfg.listId);
             if (!sel || !inp || !ul) return;
-            const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // sin tildes ni mayúsculas
-            let items = [], visibles = [], activo = -1, abierta = false, previo = '';   // previo: tipo elegido antes de empezar a escribir
+            const norm = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();   // sin tildes ni mayúsculas
+            let items = [], visibles = [], activo = -1, abierta = false, previo = '';   // previo: valor elegido antes de empezar a escribir
 
             const etiqueta = () => { const o = sel.options[sel.selectedIndex]; return o && o.value ? o.textContent : ''; };
             const leer = () => { items = Array.from(sel.options).filter(o => o.value).map(o => ({ value: o.value, texto: o.textContent, n: norm(o.textContent) })); };
-            const validez = () => inp.setCustomValidity(sel.value ? '' : 'Elige un tipo de novedad de la lista.');
+            const validez = () => { if (cfg.requerido) inp.setCustomValidity(sel.value ? '' : cfg.mensaje); };
 
             function posicionar() {   // la lista es fija para no recortarse con las tarjetas (overflow) del formulario
                 const r = inp.getBoundingClientRect(), abajo = window.innerHeight - r.bottom - 8, arriba = r.top - 8;
@@ -683,9 +693,9 @@
             }
             function pintar(filtro) {
                 const palabras = norm(filtro).split(/\s+/).filter(Boolean);
-                visibles = items.filter(it => palabras.every(p => it.n.indexOf(p) !== -1));   // cada palabra escrita debe estar en el nombre
+                visibles = items.filter(it => palabras.every(p => it.n.indexOf(p) !== -1));   // cada palabra escrita debe estar en el texto
                 ul.innerHTML = visibles.length
-                    ? visibles.map((it, i) => '<li role="option" id="tipo_novedad_op' + i + '" class="cb__op" data-i="' + i + '" aria-selected="' + (it.value === sel.value) + '">' + h(it.texto) + '</li>').join('')
+                    ? visibles.map((it, i) => '<li role="option" id="' + cfg.listId + '_op' + i + '" class="cb__op" data-i="' + i + '" aria-selected="' + (it.value === sel.value) + '">' + h(it.texto) + '</li>').join('')
                     : '<li class="cb__vacio" role="presentation">Sin coincidencias</li>';
                 activo = visibles.length ? Math.max(0, visibles.findIndex(it => it.value === sel.value)) : -1;
                 marcar();
@@ -712,10 +722,11 @@
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
                 inp.value = it.texto; validez(); cerrar(false);
             }
-            function refrescar() {   // las opciones o el bloqueo del <select> cambiaron (tipología nueva, operación nueva…)
+            function refrescar() {   // las opciones, el valor o el bloqueo del <select> cambiaron (tipología nueva, otro actor…)
                 previo = '';
                 leer();
                 inp.disabled = sel.disabled;
+                if (cfg.placeholderDeOpcion) inp.placeholder = (sel.options[0] && !sel.options[0].value) ? sel.options[0].textContent : 'Escribe para buscar...';
                 inp.value = etiqueta(); validez();
                 if (abierta) cerrar(false);
             }
@@ -738,15 +749,18 @@
             });
             ul.addEventListener('mousedown', e => e.preventDefault());   // el campo conserva el foco al tocar la lista
             ul.addEventListener('click', e => { const li = e.target.closest && e.target.closest('.cb__op'); if (li) elegir(parseInt(li.dataset.i, 10)); });
+            sel.addEventListener('cb:sync', refrescar);
             // Los listeners de window y el observer se retiran al volver a montar la página (antes se acumulaban en cada visita)
-            if (_limpiarCombo) _limpiarCombo();
             const ctl = new AbortController(), obs = new MutationObserver(refrescar);
             window.addEventListener('resize', () => { if (abierta) posicionar(); }, { signal: ctl.signal });
             window.addEventListener('scroll', () => { if (abierta) posicionar(); }, { capture: true, signal: ctl.signal });
             obs.observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
-            _limpiarCombo = () => { ctl.abort(); obs.disconnect(); _limpiarCombo = null; };
+            _limpiarCombos.push(() => { ctl.abort(); obs.disconnect(); });
             refrescar();
-        })();
+        }
+        _limpiarCombos.splice(0).forEach(f => f());   // los de la visita anterior
+        crearCombo({ selectId: 'tipo_novedad', inputId: 'tipo_novedad_buscar', listId: 'tipo_novedad_lista', requerido: true, mensaje: 'Elige un tipo de novedad de la lista.' });
+        crearCombo({ selectId: 'sel-usuario-resp', inputId: 'usuario_resp_buscar', listId: 'usuario_resp_lista', requerido: false, placeholderDeOpcion: true });
 
         function horaReporteAhora() {
             const n = new Date(), pa = x => String(x).padStart(2, '0'), hr = $('g_hora_reporte');
@@ -766,21 +780,61 @@
             });
             selU.disabled = false;
         }
+        // «Usuario Principal»: no se listan personas sino la empresa o sede del actor, con su sigla (ej. «FS - Flores Santa Mónica»).
+        // Una entrada por sede activa de cada organización; si la organización tiene una sigla propia que no es de una sede, otra entrada con
+        // todos sus usuarios; y si no tiene sedes ni sigla, solo el nombre. Cada entrada agrupa a los usuarios activos con permiso de vista
+        // sobre esa sede (sin sedes restringidas = ven todas).
+        let _claveDestino = '';   // entrada elegida; se recuerda para proponerla la próxima vez
+        let _destino = null;      // {tipo_actor, organizacion, sede} de la entrada elegida: se guarda en la novedad para filtrar el tablero por sede
+        function entradasDestino(actor, users) {
+            const orgs = organizaciones_todas().filter(o => o.tipo_actor === actor);
+            const porOrg = new Map();
+            users.forEach(u => { const k = u.organizacion || ''; if (!porOrg.has(k)) porOrg.set(k, []); porOrg.get(k).push(u); });
+            const salida = [];
+            porOrg.forEach((us, nombreOrg) => {
+                const o = orgs.find(x => x.nombre === nombreOrg) || null;
+                const sedes = o ? (o.sedes || []).filter(s => s.activa !== false) : [];
+                const ve = (u, cod) => !(u.sedes || []).length || u.sedes.indexOf(cod) !== -1;
+                const agregar = (clave, etiqueta, grupo, sede) => { if (grupo.length) salida.push({ clave: nombreOrg + '|' + clave, etiqueta, usuarios: grupo, org: nombreOrg, sede: sede || '' }); };
+                sedes.forEach(s => agregar(s.codigo, s.codigo + ' - ' + s.nombre, us.filter(u => ve(u, s.codigo)), s.codigo));
+                if (o && o.sigla && !sedes.some(s => s.codigo === o.sigla)) agregar(o.sigla, o.sigla + ' - ' + o.nombre, us);
+                if (!sedes.length && !(o && o.sigla)) agregar('', nombreOrg || 'Sin organización', us);
+            });
+            return salida.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es', { numeric: true, sensitivity: 'base' }));
+        }
+        function opcionesDestinos(selU, actor, users) {
+            entradasDestino(actor, users).forEach(en => {
+                const o = document.createElement('option'); o.value = en.clave; o.textContent = en.etiqueta;
+                o.dataset.usuarios = JSON.stringify(en.usuarios.map(u => ({ usuario: u.usuario, nombre: u.nombre, org: u.organizacion })));
+                o.dataset.org = en.org; o.dataset.sede = en.sede;
+                selU.appendChild(o);
+            });
+            selU.disabled = false;
+        }
+        const quitarPrincipal = () => { _destinatarios = _destinatarios.filter(d => !d.principal); };   // los destinatarios del «Dirigido a» anterior
         function cargarUsuariosRespondentes() {
             const selA = $('sel-actor-resp'), selU = $('sel-usuario-resp'), opt = selA.options[selA.selectedIndex];
-            selU.innerHTML = '<option value="">Seleccione un usuario...</option>';
-            if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); }   // cambió el actor: el principal anterior ya no vale
+            selU.innerHTML = '<option value="">Seleccione una empresa o sede...</option>';
+            _claveDestino = ''; _destino = null;
+            if (_destinatarios.some(d => d.principal)) { quitarPrincipal(); actualizarUI_destinatarios(); }   // cambió el actor: el principal anterior ya no vale
             if (!opt || !opt.value) { selU.disabled = true; return; }
             const users = JSON.parse(opt.dataset.usuarios || '[]');
             if (!users.length) { selU.innerHTML = '<option value="">Sin usuarios para este actor</option>'; selU.disabled = true; return; }
-            opcionesUsuarios(selU, users);
+            opcionesDestinos(selU, opt.value, users);
         }
         function actualizarDestinatarios() {
             const selU = $('sel-usuario-resp'), selA = $('sel-actor-resp'), opt = selU.options[selU.selectedIndex];
-            if (!opt || !opt.value) { if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); } return; }
-            const dest = { usuario: opt.value, nombre: opt.dataset.nombre, tipo_actor: selA.value, organizacion: opt.dataset.org, correo: '', principal: true, externo: false };
-            const idx = _destinatarios.findIndex(d => d.principal);
-            if (idx >= 0) _destinatarios[idx] = dest; else _destinatarios.unshift(dest);
+            _claveDestino = ''; _destino = null;
+            if (!opt || !opt.value) { if (_destinatarios.some(d => d.principal)) { quitarPrincipal(); actualizarUI_destinatarios(); } return; }
+            _claveDestino = opt.value;
+            _destino = { tipo_actor: selA.value, organizacion: opt.dataset.org || '', sede: opt.dataset.sede || '' };
+            // La novedad va dirigida a toda la empresa/sede: todos sus usuarios con permiso de vista sobre esa sede son destinatarios «Dirigido a»
+            // (principales). Que cada uno pueda responder o solo ver depende de su permiso del sistema (Gestor/Respondiente o Reportante).
+            const grupo = JSON.parse(opt.dataset.usuarios || '[]');
+            quitarPrincipal();
+            const ids = new Set(grupo.map(u => u.usuario));
+            _destinatarios = grupo.map(u => ({ usuario: u.usuario, nombre: u.nombre, tipo_actor: selA.value, organizacion: u.org, correo: '', principal: true, externo: false }))
+                .concat(_destinatarios.filter(d => !ids.has(d.usuario)));   // si alguien ya estaba como copia, pasa a destinatario
             actualizarUI_destinatarios();
             const am = $('agregar-mas-container'); if (am) am.style.display = 'block';
         }
@@ -877,7 +931,7 @@
             const nota = $('nota-terrestre');
             if (nota) {
                 nota.hidden = !activo;
-                if (activo) nota.textContent = 'Datos terrestres obligatorios: "Dirigido a" es ' + m.destinatariosOTT.map(d => d.nombre).join(', ') + ' (OTT).';
+                if (activo) nota.textContent = 'Datos terrestres obligatorios: "Dirigido a" es ' + Array.from(new Set(m.destinatariosOTT.map(d => d.organizacion || d.nombre))).join(', ') + ' (OTT).';
             }
         }
         // Campos terrestres que deben venir completos (los habilitados en la parametrización del tipo de novedad)
@@ -899,6 +953,9 @@
         function actualizarUI_destinatarios() {
             evaluarTerrestre();
             const lista = $('destinatarios-lista'), cont = $('destinatarios-seleccionados'), json = $('destinatarios-json');
+            const hp = $('destinatario-principal'), pr0 = _destinatarios.find(d => d.principal && !d.externo);
+            if (hp) hp.value = pr0 ? pr0.usuario : '';   // usuario principal que viaja con el formulario
+            const dj0 = $('destino-json'); if (dj0) dj0.value = (pr0 && _destino) ? JSON.stringify(_destino) : '';   // empresa/sede a la que va dirigida
             if (!_destinatarios.length) { cont.style.display = 'none'; json.value = '[]'; return; }
             cont.style.display = 'block';
             lista.innerHTML = _destinatarios.map(d => '<div class="dest-tag' + (d.principal ? ' principal' : '') + '">' + (d.externo ? '&#9993; ' : '') + h(d.nombre) +
@@ -1003,7 +1060,7 @@
             if (!e.defaultPrevented) {
                 form.dataset.enviando = '1';   // recuerda el respondente elegido para proponerlo la próxima vez con este tipo de novedad
                 const pr = _destinatarios.find(d => d.principal && !d.externo);
-                if (pr) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, pr.usuario);
+                if (pr && _claveDestino) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, _claveDestino);
             }
         });
 
@@ -1148,6 +1205,13 @@
             return '';
         }).filter(x => x !== '' && x !== '0'));
 
+        // Empresa/sede a la que va dirigida (de «Dirigido a»): sirve para filtrar el tablero de esa sede
+        let destino = null;
+        try {
+            const dd = JSON.parse(T(P.destino_json ?? ''));
+            if (dd && typeof dd === 'object' && T(dd.organizacion) !== '') destino = { tipo_actor: T(dd.tipo_actor).slice(0, 30), organizacion: T(dd.organizacion).slice(0, 100), sede: T(dd.sede).slice(0, 10) };
+        } catch (e) { destino = null; }
+
         const tips_cat = novedad_tipologias(cat);
         const tip_elegida = T(P.tipologia);
         const nueva = {
@@ -1184,6 +1248,7 @@
             fecha_resolucion: null,
         };
 
+        if (destino) nueva.destino = destino;
         if (storage_guardar_novedad(nueva) === false) return { render: true, error_info: 'No se pudo guardar la novedad en este navegador (almacenamiento lleno o bloqueado). No se creó.' };
         if (adjuntos_pares.length) be_subir_adjuntos(nuevo_id, adjuntos_pares);   // después de guardar: Storage exige que la novedad exista
         // Siempre notificar — storage_notificar_respondentes agrega admin/torre aunque usuarios_resp esté vacío

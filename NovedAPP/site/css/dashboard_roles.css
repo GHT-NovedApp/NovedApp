@@ -10,6 +10,9 @@
 }
 .dr-x2 {
   margin-left:auto;
+  display:flex;
+  flex-wrap:wrap;
+  gap:.5rem;
 }
 .dr-x3 {
   display:flex;

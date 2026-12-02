@@ -67,6 +67,7 @@ function header_html(ruta) {
     const plabel = { administrador: 'Admin', torre_control: 'Torre de Control', gestor: 'Gestor', reportante: 'Reportante' }[SESSION.perfil] || ucfirst(SESSION.perfil || '');
     return '<header class="site-header"><div class="site-header__inner">' +
         '<a href="' + R('index') + '" class="site-header__brand"><img src="assets/logo_ght.jpeg" alt="GHT" class="site-header__logo"><span>NovedApp</span></a>' +
+        (['dashboard_gestor', 'dashboard_reportante'].includes(ruta) && typeof dash_sedes_filtro === 'function' ? dash_sedes_filtro() : '') +   // sedes que se ven en el tablero
         navToggle +
         '<nav class="site-header__nav" id="site-nav" data-menu-lista aria-label="Principal">' + nav + '</nav>' +
         '<div class="site-header__user">' +
@@ -116,7 +117,7 @@ function novedades_filtradas_export(g) {
     const f_actor = trim(g.actor), f_tip = trim(g.tipologia), f_estado = g.estado === undefined ? 'activas' : trim(g.estado);
     const f_op = trim(g.operacion), f_desde = trim(g.desde), f_hasta = trim(g.hasta), f_search = trim(g.search);
     const f_estados = Array.isArray(g.estados) ? g.estados.filter(e => ['abierta', 'en_gestion', 'resuelta', 'reporte'].includes(e)) : [];
-    return novedades_visibles_para_sesion().filter(n => {
+    return novedades_vista_para_sesion().filter(n => {
         if (f_estados.length) { if (!f_estados.includes(n.estado)) return false; }
         else if (f_estado === 'activas') { if (!['abierta', 'en_gestion'].includes(n.estado)) return false; }
         else if (f_estado !== '' && f_estado !== 'todas' && n.estado !== f_estado) return false;
