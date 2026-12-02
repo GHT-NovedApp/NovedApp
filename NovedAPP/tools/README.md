@@ -16,6 +16,15 @@ Página web (HTML, CSS y JavaScript, sin instalar nada) que convierte los archiv
 
 Más detalle de las reglas de los usuarios de ERC en [`erc/README.md`](erc/README.md).
 
+### Desde Turso (Node, sin instalar nada; lee el `.env` de la raíz)
+| Comando | Qué hace |
+|---|---|
+| `node NovedAPP/tools/turso/ver_tablas.mjs [tabla] [filas]` | Lista las tablas o muestra columnas y filas de una (solo lectura). |
+| `node NovedAPP/tools/turso/generar_actores.mjs` | `erc_empresas` → `site/data/erc_actores.local.js` (listas «Tipo de actor» y «Actor» de Parametrización y «Completar desde ERC»). |
+| `node NovedAPP/tools/turso/generar_usuarios.mjs [--simular]` | `usuarios` + `erc_personas` + `erc_empresas` → `site/data/erc.local.js`: cuentas con su persona (nombre, correo, teléfono, cédula, cargo) y organización por sigla. Conserva del archivo actual lo que no son cuentas de ERC. |
+
+La organización de cada cuenta es la razón social de su empresa en `erc_empresas` (las de persona natural conservan su nombre); en pantalla se ve como **«SIGLA - Organización»**.
+
 ## Cómo está hecho
 ```
 tools/

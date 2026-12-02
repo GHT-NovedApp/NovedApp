@@ -55,6 +55,32 @@
         return partes.join(' ').replace(/\p{L}/u, c => c.toUpperCase());
     }
 
+    /** Texto de site/data/erc.local.js a partir de las listas ya resueltas (lo usan el importador de archivos y el de Turso). */
+    function generarJs(salida) {
+        return "/* GENERADO por tools/index.html (herramienta «Usuarios de ERC») — NO SUBIR A GIT (contiene datos de personas y hashes de contraseñas).\n" +
+        " * Se carga solo desde localhost / file://. Fuerza el modo local (sin Supabase) para probar sin tocar el servidor. */\n" +
+        "(function () {\n  var d = " + JSON.stringify(salida) + ";\n" +
+        "  window.NA_SEED = window.NA_SEED || {};\n" +
+        "  Object.keys(d).forEach(function (k) { if (k !== 'version') window.NA_SEED[k] = d[k]; });\n" +
+        "  window.NA_ERC = { version: d.version };\n" +
+        "  if (window.NA_SUPABASE) window.NA_SUPABASE.url = '';   // modo local: no se toca el servidor\n" +
+        "  try {   // si el archivo cambió, se vuelve a sembrar el almacén local del navegador\n" +
+        "    var ls = window.localStorage;\n" +
+        "    if (ls.getItem('novedapp.erc.version') !== d.version) {\n" +
+        "      var claves = Object.keys(ls).filter(function (k) { return k.indexOf('novedapp.') === 0; });\n" +
+        "      try {   // respaldo del último almacén (una sola copia, fuera del prefijo novedapp.): si falla o no cabe, se sigue sin él\n" +
+        "        if (claves.length) {\n" +
+        "          var datos = {}; claves.forEach(function (k) { datos[k] = ls.getItem(k); });\n" +
+        "          ls.setItem('na_respaldo_erc', JSON.stringify({ fecha: new Date().toISOString(), version_anterior: ls.getItem('novedapp.erc.version'), datos: datos }));\n" +
+        "        }\n" +
+        "      } catch (e) { /* sin espacio para el respaldo */ }\n" +
+        "      claves.forEach(function (k) { ls.removeItem(k); });\n" +
+        "      ls.setItem('novedapp.erc.version', d.version);\n" +
+        "    }\n" +
+        "  } catch (e) { /* sin almacenamiento: se usa la memoria */ }\n" +
+        "})();\n";
+    }
+
     /**
      * entrada: {
      *   erc:          lista de usuarios del JSON de ERC,
@@ -201,28 +227,7 @@
             storage_tipologias: almacen.tipologias || [], storage_tipos_operacion: almacen.tipos_operacion || [],
             storage_novedades_custom: custom, storage_novedades: almacen.novedades || [], storage_notificaciones: almacen.notificaciones || [],
         };
-        const js = "/* GENERADO por tools/index.html (herramienta «Usuarios de ERC») — NO SUBIR A GIT (contiene datos de personas y hashes de contraseñas).\n" +
-            " * Se carga solo desde localhost / file://. Fuerza el modo local (sin Supabase) para probar sin tocar el servidor. */\n" +
-            "(function () {\n  var d = " + JSON.stringify(salida) + ";\n" +
-            "  window.NA_SEED = window.NA_SEED || {};\n" +
-            "  Object.keys(d).forEach(function (k) { if (k !== 'version') window.NA_SEED[k] = d[k]; });\n" +
-            "  window.NA_ERC = { version: d.version };\n" +
-            "  if (window.NA_SUPABASE) window.NA_SUPABASE.url = '';   // modo local: no se toca el servidor\n" +
-            "  try {   // si el archivo cambió, se vuelve a sembrar el almacén local del navegador\n" +
-            "    var ls = window.localStorage;\n" +
-            "    if (ls.getItem('novedapp.erc.version') !== d.version) {\n" +
-            "      var claves = Object.keys(ls).filter(function (k) { return k.indexOf('novedapp.') === 0; });\n" +
-            "      try {   // respaldo del último almacén (una sola copia, fuera del prefijo novedapp.): si falla o no cabe, se sigue sin él\n" +
-            "        if (claves.length) {\n" +
-            "          var datos = {}; claves.forEach(function (k) { datos[k] = ls.getItem(k); });\n" +
-            "          ls.setItem('na_respaldo_erc', JSON.stringify({ fecha: new Date().toISOString(), version_anterior: ls.getItem('novedapp.erc.version'), datos: datos }));\n" +
-            "        }\n" +
-            "      } catch (e) { /* sin espacio para el respaldo */ }\n" +
-            "      claves.forEach(function (k) { ls.removeItem(k); });\n" +
-            "      ls.setItem('novedapp.erc.version', d.version);\n" +
-            "    }\n" +
-            "  } catch (e) { /* sin almacenamiento: se usa la memoria */ }\n" +
-            "})();\n";
+        const js = generarJs(salida);
         log.push('Usuarios importados: ' + stats.total);
         log.push('Permisos: ' + JSON.stringify(stats.perfil));
         log.push('Con organización asignada: ' + stats.org_asignada + '; provisional («por asignar»): ' + stats.org_provisional);
@@ -232,5 +237,5 @@
         return { js, version, stats, log };
     }
 
-    return { importarErc };
+    return { importarErc, generarJs };
 });
