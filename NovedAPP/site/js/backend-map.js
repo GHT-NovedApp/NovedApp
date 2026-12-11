@@ -15,8 +15,8 @@
 
     const COLS = {
         usuarios: [['nombre', 't'], ['rol_organizacional', 't'], ['perfil', 't'], ['puede_parametrizar', 'b'], ['tipo_actor', 't'],
-            ['organizacion', 't'], ['correo', 'tn'], ['activo', 'b'], ['fecha_creacion', 'ts']],
-        organizaciones: [['tipo_actor', 't'], ['nombre', 't'], ['ubicacion', 't'], ['activo', 'b']],
+            ['organizacion', 't'], ['correo', 'tn'], ['activo', 'b'], ['fecha_creacion', 'ts'], ['sigla', 't'], ['actor_sigla', 't'], ['sedes', 'a']],
+        organizaciones: [['tipo_actor', 't'], ['nombre', 't'], ['ubicacion', 't'], ['activo', 'b'], ['sigla', 't'], ['sedes', 'j', []], ['editada', 'b']],
         tipologias: [['codigo', 't'], ['nombre', 't'], ['descripcion', 't'], ['estado', 'i'], ['fecha_creacion', 'ts']],
         tipos_operacion: [['codigo', 't'], ['clave', 't'], ['nombre', 't'], ['descripcion', 't'], ['estado', 'i'], ['fecha_creacion', 'ts']],
         novedades_custom: [['eje', 't'], ['tipo_cls', 't'], ['subtipo', 't'], ['descripcion', 't'], ['tipologia', 't'], ['tipologias', 'a'],

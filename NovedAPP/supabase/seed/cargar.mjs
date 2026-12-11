@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -25,9 +25,9 @@ const SIMULAR = args.has('--simular'), CLAVE_DEMO = args.has('--clave-demo');
 globalThis.window = {};
 // site/data/seed.js ya no lleva los datos storage_* (incluían claves de demo); la copia completa vive solo en local (ignorada por git)
 const SEED_LOCAL = path.join(aqui, 'seed.completo.local.js');
-await import(fs.existsSync(SEED_LOCAL) ? SEED_LOCAL : path.join(aqui, '../../site/data/seed.js'));
-await import(path.join(aqui, '../../site/js/backend-map.js'));
-await import(path.join(aqui, '../../site/js/supabase-config.js'));
+await import(pathToFileURL(fs.existsSync(SEED_LOCAL) ? SEED_LOCAL : path.join(aqui, '../../site/data/seed.js')).href);
+await import(pathToFileURL(path.join(aqui, '../../site/js/backend-map.js')).href);
+await import(pathToFileURL(path.join(aqui, '../../site/js/supabase-config.js')).href);
 const { NA_SEED: S, NA_MAP: M, NA_SUPABASE: CFG } = window;
 delete globalThis.window;
 
