@@ -37,7 +37,7 @@ a.kpi-card:hover { border-color:var(--secondary-color); box-shadow:var(--shadow-
 .kpi-card--primary .kpi-val  { color:var(--st-abierta-fg); font-size:2.2rem; }
 .kpi-card--reporte  .kpi-val { color:var(--st-reporte-fg); }
 .kpi-lbl {
-  font-size:.72rem;
+  font-size:.75rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.06em;
@@ -91,12 +91,12 @@ a.kpi-card:hover { border-color:var(--secondary-color); box-shadow:var(--shadow-
   color:var(--text-muted);
   cursor:pointer;
   white-space:nowrap;
-  transition:all .15s;
+  transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
   font-family:inherit;
 }
 .db-adv-toggle:hover { border-color:var(--secondary-color); color:var(--primary-color); }
 .db-adv-toggle.open  { border-color:var(--secondary-color); background:#eef7ee; color:var(--primary-color); }
-.db-adv-count { font-size:.68rem; background:var(--primary-color); color:#fff; padding:1px 6px; border-radius:99px; }
+.db-adv-count { font-size:.75rem; background:var(--primary-color); color:#fff; padding:1px 6px; border-radius:99px; }
 
 /* Panel de filtros avanzados */
 .db-adv-panel {
@@ -116,7 +116,7 @@ a.kpi-card:hover { border-color:var(--secondary-color); box-shadow:var(--shadow-
 }
 .db-adv-field { display:flex; flex-direction:column; gap:.2rem; }
 .db-adv-field label {
-  font-size:.72rem;
+  font-size:.75rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.04em;
@@ -159,7 +159,7 @@ table.data-table {
 .data-table thead th {
   background:transparent;
   color:var(--text-muted);
-  font-size:.72rem;
+  font-size:.75rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.05em;
@@ -227,7 +227,7 @@ table.data-table {
   border:1.5px solid var(--border-color);
   background:var(--surface-tint);
   cursor:pointer;
-  transition:all .15s;
+  transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
   white-space:nowrap;
   line-height:1.4;
 }
@@ -243,7 +243,7 @@ table.data-table {
   width:40px; height:40px; border-radius:6px;
   background:transparent; border:1px solid var(--border-color); color:var(--text-muted);
   display:inline-flex; align-items:center; justify-content:center;
-  cursor:pointer; text-decoration:none; font-size:.9rem; transition:all .15s;
+  cursor:pointer; text-decoration:none; font-size:.9rem; transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
 }
 .row-action:hover { background:#eef7ee; border-color:var(--secondary-color); color:var(--primary-color); }
 
@@ -286,7 +286,7 @@ table.data-table {
   .data-table--stack, .data-table--stack tbody, .data-table--stack tr, .data-table--stack td { display:block; width:100%; }
   .data-table--stack tbody tr { border:1px solid var(--border-soft); border-radius:8px; padding:.5rem .25rem; margin-bottom:.6rem; background:#fff; }
   .data-table--stack tbody td { border:0; padding:.25rem .75rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; max-width:none; text-align:right; }
-  .data-table--stack tbody td::before { content:attr(data-label); font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); text-align:left; flex-shrink:0; }
+  .data-table--stack tbody td::before { content:attr(data-label); font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); text-align:left; flex-shrink:0; }
   .data-table--stack td.nov-cell { display:block; text-align:left; }
   .data-table--stack td.nov-cell::before { display:none; }
   .data-table--stack td.org-cell { white-space:normal; }
@@ -294,12 +294,12 @@ table.data-table {
 
 /* ── Selección múltiple de estados ───────────────────── */
 fieldset.db-adv-estados { border:0; min-width:0; flex:1 1 100%; }
-.db-adv-estados legend { font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); padding:0; margin-bottom:.3rem; }
+.db-adv-estados legend { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); padding:0; margin-bottom:.3rem; }
 .db-check-row { display:flex; flex-wrap:wrap; gap:.4rem; }
 .db-check {
   display:inline-flex; align-items:center; gap:.45rem; min-height:38px; padding:.3rem .8rem;
   border:1.5px solid var(--border-color); border-radius:99px; background:var(--surface-tint);
-  font-size:.84rem; font-weight:600; color:var(--text-main); cursor:pointer; transition:all .15s;
+  font-size:.84rem; font-weight:600; color:var(--text-main); cursor:pointer; transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
 }
 .db-check:hover { border-color:var(--secondary-color); }
 .db-check:has(input:checked) { background:var(--primary-color); border-color:var(--primary-color); color:#fff; }
@@ -311,10 +311,22 @@ fieldset.db-adv-estados { border:0; min-width:0; flex:1 1 100%; }
 .ap-tab  {
   padding:.55rem 1rem; text-decoration:none; font-size:.82rem; font-weight:600;
   border-radius:7px 7px 0 0; color:var(--text-muted); background:var(--surface-tint);
-  border:1px solid var(--border-color); border-bottom:none; transition:all .15s;
+  border:1px solid var(--border-color); border-bottom:none; transition:color .15s, background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
 }
 .ap-tab.active   { background:var(--primary-color); color:#fff; border-color:var(--primary-color); }
 .ap-tab:hover:not(.active) { background:#f0f4ef; color:var(--primary-color); }
 
 .ap-tabs { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .ap-tab { white-space:nowrap; flex-shrink:0; }
+
+/* Celular: las secciones de parametrización se recogen en una lista desplegable (sin desplazamiento horizontal) */
+@media (max-width: 960px) {
+  .ap-toggle {
+    display:flex; align-items:center; justify-content:space-between; gap:.5rem; width:100%; min-height:44px; margin-bottom:.5rem;
+    padding:.5rem .85rem; font:inherit; font-size:.9rem; font-weight:700; color:var(--primary-color); cursor:pointer;
+    background:var(--surface-tint); border:1px solid var(--border-color); border-radius:7px;
+  }
+  .ap-tabs { display:none; flex-direction:column; gap:.25rem; overflow:visible; margin-bottom:1rem; border-bottom:0; }
+  .ap-tabs.is-open { display:flex; }
+  .ap-tab { display:flex; align-items:center; min-height:44px; border-radius:7px; border-bottom:1px solid var(--border-color); white-space:normal; }
+}

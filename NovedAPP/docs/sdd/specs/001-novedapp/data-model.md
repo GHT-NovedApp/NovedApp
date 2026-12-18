@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Plan | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Plan | Updated: 2026-11-25 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
   v2.1 - Azure SQL vuelve a ser el repositorio vigente: sección 0 (modelo funcional del prototipo), B ampliada con sedes, sigla, cédula, origen ERC y cola de correo; se elimina la sección del almacén JSON del v1.
@@ -6,6 +6,7 @@
   v1.1 - Catálogo central de Causa (+ TipoNovedad_Causa) y mapeo hoja-por-hoja de la plantilla de carga masiva.
   v1.2 - Cuentas propias (ClaveHash obligatorio, sin EntraObjectId) y adjuntos en Azure Blob.
   v1.3 - Tabla Configuracion para los parámetros que se fijan en la migración (contraseñas, adjuntos, correo).
+  v2.2 - Novedad_Adjunto ampliada (nombre de blob GUID, autor, fecha, estado) y claves adjuntos.sas_vida_segundos y adjuntos.antivirus_habilitado.
 -->
 
 # Modelo de Datos
@@ -52,7 +53,7 @@ Novedad 1─* Notificacion *─1 Usuario
 ```sql
 -- ===== Catálogos de actores y organizaciones =====
 CREATE TABLE dbo.TipoActor (
-  Codigo        NVARCHAR(30)  NOT NULL CONSTRAINT PK_TipoActor PRIMARY KEY,   -- EAI, CEDI, AdC, OTT, GHT...
+  Codigo        NVARCHAR(30)  NOT NULL CONSTRAINT PK_TipoActor PRIMARY KEY,   -- EAI, EAI_TERCEROS, CEDI, AdC, OTT, GHT... (TDC y SEG pasan a ser áreas de GHT)
   Descripcion   NVARCHAR(100) NULL
 );
 
@@ -219,7 +220,17 @@ CREATE TABLE dbo.Novedad_Mensaje (                  -- hilo
   Mensaje   NVARCHAR(MAX) NOT NULL,
   Fecha     DATETIME2    NOT NULL DEFAULT (SYSUTCDATETIME())
 );
-CREATE TABLE dbo.Novedad_Adjunto (                  -- Azure Blob Storage (decidido, CL-002); RutaBlob apunta al contenedor privado
+CREATE TABLE dbo.Novedad_Adjunto (                  -- Azure Blob Storage (decidido, CL-002); RutaBlob = nombre GUID dentro del contenedor privado
+  Id INT IDENTITY(1,1) PRIMARY KEY,
+  NovedadId NVARCHAR(24) NOT NULL REFERENCES dbo.Novedad(Id) ON DELETE CASCADE,
+  MensajeId INT NULL REFERENCES dbo.Novedad_Mensaje(Id),
+  NombreArchivo NVARCHAR(200) NOT NULL,             -- nombre original, solo para mostrar
+  RutaBlob NVARCHAR(400) NOT NULL,                  -- GUID + extensión; nunca el nombre original
+  TamanoBytes BIGINT NOT NULL,
+  TipoMime VARCHAR(100) NOT NULL,                   -- detectado por el contenido, no por la extensión
+  SubidoPor NVARCHAR(30) NOT NULL REFERENCES dbo.Usuario(NombreUsuario),
+  FechaSubida DATETIME2 NOT NULL DEFAULT (SYSUTCDATETIME())
+); RutaBlob apunta al contenedor privado
   Id INT IDENTITY(1,1) PRIMARY KEY,
   NovedadId NVARCHAR(24) NOT NULL REFERENCES dbo.Novedad(Id) ON DELETE CASCADE,
   MensajeId INT NULL REFERENCES dbo.Novedad_Mensaje(Id),
@@ -316,7 +327,7 @@ CREATE TABLE dbo.Configuracion (               -- un registro por parámetro; el
 
 Claves previstas (valores de referencia entre paréntesis; se fijan en la migración):
 `password.largo_minimo` (6), `password.complejidad`, `password.caducidad_dias`, `password.max_intentos`, `password.bloqueo_minutos`, `password.recuperacion_habilitada`,
-`adjuntos.tipos_permitidos` (jpg,png,pdf,xlsx,docx), `adjuntos.tamano_max_mb` (10), `adjuntos.max_por_mensaje` (5), `adjuntos.retencion_dias` (sin límite),
+`adjuntos.tipos_permitidos` (jpg,png,pdf,xlsx,docx), `adjuntos.tamano_max_mb` (10), `adjuntos.max_por_mensaje` (5), `adjuntos.retencion_dias` (sin límite), `adjuntos.sas_vida_segundos` (120), `adjuntos.antivirus_habilitado` (false),
 `correo.habilitado` (false), `correo.proveedor`, `correo.remitente`.
 
 ### Índices recomendados (Art. VIII)
@@ -350,8 +361,9 @@ CREATE INDEX IX_TipoNovTip_Tipologia   ON dbo.TipoNovedad_Tipologia (TipologiaId
 | Origen | Destino | Notas |
 |--------|---------|-------|
 | `site/data/catalogo.js` (434 tipos) | `TipoNovedad` + tablas de relación (`_Operacion`, `_Tipologia`, `_Actor`, `Causa`/`_Causa`, `_CampoGrupo`, `_InfoNecesaria`) | Cargador en `tools/carga/`; `Origen = 'catalogo V6.19'` |
-| `site/data/sedes.js` (36 empresas, 75 sedes) | `Organizacion.Sigla` + `Sede` | Crea las organizaciones que falten; 28 «(por asignar)» se resuelven con el PO |
+| `site/data/sedes.js` (36 empresas, 75 sedes) | `Organizacion.Sigla` + `Sede` | Crea las organizaciones que falten; las empresas sin sigla conocida se cargan como «SIN ORGANIZACIÓN DEFINIDA» y se reasignan con el PO |
 | `tools/erc/usuarios*.json` (469 usuarios, **no se sube**) | `Usuario` (`Origen='erc'`, `Sigla`) | Cargar con hash Argon2id; nunca guardar el texto plano; luego login contra ERC |
+| `site/data/empresas_erc.local.js` (sigla → razón social y tipo; **no se sube**) | `Organizacion` (tipo EAI, EAI_TERCEROS, OTT, GHT, AdC) | Ubica a los usuarios de ERC cuya sigla no está en `sedes.js` |
 | Cuentas propias (admin, torre, demostración) | `Usuario` (`Origen='propio'`) | Claves nuevas; no llevan credenciales de demostración |
 | `site/data/seed.js` | `TipoActor`, `TipoOperacion`, `Tipologia`, `Organizacion` | Catálogos iniciales |
 | Novedades y notificaciones de prueba del prototipo | `Novedad` + `_Destinatario`, `_Mensaje`, `_DatoEvento`, `Notificacion` | Solo si el PO quiere conservar el historial de prueba |

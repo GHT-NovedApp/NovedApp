@@ -1,10 +1,14 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Constitution | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Constitution | Updated: 2026-11-25 -->
 <!-- Project: NovedApp -->
 <!-- Change Log:
   v1.0-1.3 - Constitución para Azure App Service + Azure SQL (con PHP).
   v2.0 - (no vigente) Se había adoptado Supabase; se revierte.
   v2.1 - Alojamiento en Azure como en la v1.3 y en NovedApp_Infraestructura_Azure.docx. Lenguaje: JavaScript en el Web Site y Node.js en el Web API (sin PHP).
          Se incorporan los acuerdos funcionales de noviembre: identidad ERC por sigla, sedes, obligatorios terrestres mínimos (enmienda 6).
+  v2.3 - Enmienda 7: una sola aplicación App Service (Web API + sitio estático), opción A (D-014); se retiran deploy-web y el Web Site como app separada.
+  v2.4 - Enmienda 8: concurrencia objetivo 500 usuarios simultáneos; pruebas de carga con 600.
+  v2.5 - Corrige la v2.4: la base son 500 usuarios ACTIVOS (registrados); los simultáneos son cerca de 50. Costos y pruebas de carga vuelven a la escala de 50 simultáneos.
+  v2.6 - Art. I: las herramientas de datos de `tools/` son una página HTML/CSS/JS (sin PHP ni Python); enmienda 9.
 -->
 
 # Constitución del Proyecto: NovedApp
@@ -18,8 +22,8 @@ NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo
 ---
 
 ## Artículo I: Modularidad
-- ✔ El front separa reglas y persistencia (`js/store.js`), sesión (`js/auth.js`), enrutador (`js/app.js`) y una pantalla por archivo (`js/pages/`). Los datos oficiales se generan con herramientas versionadas en `tools/` (`erc`, `catalogo`, `sedes`).
-- ➜ En Azure: **Web Site** (presentación) y **Web API** (reglas de negocio y acceso a datos) son aplicaciones separadas. El Web Site NO consulta Azure SQL directamente.
+- ✔ El front separa reglas y persistencia (`js/store.js`), sesión (`js/auth.js`), enrutador (`js/app.js`) y una pantalla por archivo (`js/pages/`). Los datos oficiales se generan con herramientas versionadas en `tools/` (`erc`, `catalogo`, `sedes`, `empresas`), hechas solo con HTML, CSS y JavaScript que se ejecutan en el navegador (sin PHP ni Python).
+- ➜ En Azure: una **sola aplicación** App Service sirve el **Web API** (`/api/v1`) y el sitio estático; la separación entre presentación (`web/`) y reglas de negocio y acceso a datos (`api/`, `shared/`) se mantiene **en el código**. El navegador NO consulta Azure SQL directamente.
 - ➜ El Web API se organiza por dominio: Identidad, Catálogos, Organizaciones y sedes, Novedades, Notificaciones, Correo, Reportes.
 - ➜ Las reglas puras (visibilidad por sede, transiciones de estado, obligatorios terrestres) se escriben **una sola vez en JavaScript** y se comparten entre el prototipo y el Web API para que no diverjan.
 
@@ -48,7 +52,7 @@ NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo
 - ✔ Los errores internos no exponen trazas, rutas ni consultas; el login responde con un mensaje genérico.
 
 ## Artículo VI: Observabilidad
-- ➜ **Application Insights** en Web Site y Web API: logs estructurados, trazas con `traceId`, métricas de disponibilidad y tiempos.
+- ➜ **Application Insights** en la aplicación (sitio y API): logs estructurados, trazas con `traceId`, métricas de disponibilidad y tiempos.
 - ➜ `/health` (liveness) y `/health/ready` (incluye Azure SQL).
 - ➜ Alertas: disponibilidad < 99 %, errores 5xx > 2 % en 5 min, latencia p95 > 1 s ⚠; alertas de presupuesto en la suscripción.
 - ➜ **Auditoría de negocio**: quién creó/modificó usuarios, permisos, catálogos, sedes y estados de novedades (hoy no existe).
@@ -66,7 +70,7 @@ NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo
 ## Artículo VIII: Rendimiento
 - Metas ⚠: dashboards **p95 < 2 s** con 10 000 novedades; lecturas del API **p95 < 500 ms**, escrituras **p95 < 800 ms**.
 - Listados paginados en servidor (hoy el prototipo filtra en memoria); consultas con índices definidos en `data-model.md`; prohibido leer tablas completas para filtrar en la aplicación.
-- Concurrencia objetivo (meta del PO): **más de 50 usuarios simultáneos** sin degradación; pruebas de carga con 75 ⚠.
+- Concurrencia objetivo (meta del PO): **500 usuarios activos y más de 50 simultáneos** sin degradación; pruebas de carga con 75 ⚠.
 
 ## Artículo IX: Documentación
 - OpenAPI vigente en `contracts/api-spec.json`; el SDD se actualiza con cada cambio de alcance; `infraestructura.md` describe recursos, costos y orden de aprovisionamiento.
@@ -87,8 +91,8 @@ NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo
 
 | Capa | Tecnología | ¿No negociable? |
 |------|-----------|-----------------|
-| Cómputo — Web Site | **Azure App Service** (Web App, Linux, Node.js) que sirve el sitio estático HTML + CSS + JavaScript | **Sí** |
-| Cómputo — Web API | **Azure App Service** (Web App, Linux, **Node.js**) | **Sí** |
+| Cómputo | **Azure App Service** (una Web App Linux, **Node.js**) que sirve el sitio estático HTML + CSS + JavaScript y el Web API (`/api/v1`) | **Sí** |
+| Separación sitio / API | Dos carpetas en el mismo repositorio y la misma aplicación (`web/`, `api/`); separable en dos Web Apps más adelante sin reescribir | No |
 | Lenguaje | **JavaScript** (front) y **Node.js** (Web API, JavaScript/TypeScript); el lenguaje del código actual no cambia; sin PHP | **Sí** (decisión del PO, 2026-11-24) |
 | Repositorio de datos | **Azure SQL Database** | **Sí** |
 | Adjuntos | **Azure Blob Storage** (contenedor privado, Managed Identity, URL SAS corta) | Sí |
@@ -97,7 +101,7 @@ NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo
 | Secretos | Azure Key Vault | No |
 | Observabilidad | Application Insights / Log Analytics | No |
 | Infraestructura como código | Bicep | No |
-| Código y CI/CD | **GitHub** + GitHub Actions con OIDC (`ci`, `infra`, `deploy-api`, `deploy-web`, `db-migrate`) | No |
+| Código y CI/CD | **GitHub** + GitHub Actions con OIDC (`ci`, `infra`, `deploy-app`, `db-migrate`) | No |
 
 ### Stack retirado
 - PHP + Apache (XAMPP) con JSON en `storage/` (v1); se conserva solo como referencia funcional.
@@ -118,3 +122,6 @@ Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre
 | 4 | 2026-10-22 | Parámetros de configuración fijados en la migración | Compatibilidad con APIs futuras |
 | 5 | 2026-11-19 | *(Revertida)* Cambio a sitio estático + Supabase | Prototipo; no se adopta como destino |
 | 6 | 2026-11-24 | **Alojamiento en Azure** (App Service, SQL, Blob, Key Vault, ACS) y **JavaScript/Node.js sin PHP**; identidad ERC por sigla; sedes; obligatorios terrestres mínimos; Supabase solo prototipo | Decisión del PO y `NovedApp_Infraestructura_Azure.docx` |
+| 7 | 2026-11-24 | **Una sola aplicación App Service** (Web API + sitio estático) en lugar de dos Web Apps y dos planes; la separación pasa a ser de código | Decisión del PO (opción A, D-014): menor costo y complejidad con ~50 usuarios simultáneos |
+| 8 | 2026-11-24 | **Base de 500 usuarios activos** con **cerca de 50 simultáneos** (se mantiene la meta de más de 50 simultáneos); pruebas de carga con 75. *Corrige un cambio previo (v2.4) que había subido la concurrencia a 500* | Aclaración de la meta para el dimensionamiento; el PO debe ratificarla |
+| 9 | 2026-11-25 | **Herramientas de datos en JavaScript** (página `tools/index.html`, sin PHP ni Python); TDC y SEG pasan a ser áreas del tipo de actor **GHT**; nuevo tipo de organización **EAI_TERCEROS** | Coherencia con la decisión de no usar PHP (D-001) y con la estructura real de ERC |

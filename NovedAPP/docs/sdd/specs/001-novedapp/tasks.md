@@ -1,10 +1,15 @@
-<!-- SDD Artifact | Version: 2.1 | Phase: Tasks | Updated: 2026-11-24 -->
+<!-- SDD Artifact | Version: 2.6 | Phase: Tasks | Updated: 2026-11-25 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Plan: specs/001-novedapp/plan.md -->
 <!-- Change Log:
   v1.0-1.3 - Tareas de migración a Azure (con PHP).
   v2.0 - (no vigente) Tareas sobre Supabase.
   v2.1 - Tareas de migración a Azure con Node.js (sin PHP); incorpora sedes, sigla, cédula, login ERC, catálogo de 434 tipos y cola de correo con ACS.
+  v2.2 - T-070 detallada (subida a través del API, validación por contenido, SAS corta); nuevas T-073 (ciclo de vida y retención) y T-074 (antivirus, opcional).
+  v2.3 - T-004 y T-006 para una sola Web App (deploy-app); T-090 con la regla de no publicar datos reales en el sitio estático (D-014).
+  v2.4 - T-091: prueba de rendimiento con 600 usuarios simultáneos (meta 500).
+  v2.5 - T-091: prueba de rendimiento con 75 usuarios simultáneos (corrige la v2.4).
+  v2.6 - Línea base: herramientas de datos en JavaScript (`tools/index.html`, sin PHP/Python), empresas de ERC, GHT y «sin organización definida», cargos, UI móvil y accesible; T-018 actualizada.
 -->
 
 # Desglose de tareas: NovedApp en Azure
@@ -26,11 +31,14 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 | US-007…US-011 Parametrización | ✅ con sigla, sedes, cédula y filtro múltiple de organización | `js/pages/admin_parametrizacion.js` |
 | US-012 Exportar | ✅ CSV (saneo: T-065) | `app.js` |
 | US-013 Adjuntos | ❌ en local solo se guarda el nombre (Azure Blob: T-070) | — |
-| US-014 Identidad ERC y login por sigla | ✅ con JSON local | `tools/erc`, `site/data/erc.local.js` |
-| US-015 Sedes | ✅ | `tools/sedes`, `store.js` |
-| US-016 Catálogo de 434 tipos | ✅ | `tools/catalogo`, `site/data/catalogo.js` |
+| US-014 Identidad ERC y login por sigla | ✅ con JSON local | `tools/js/erc.js`, `site/data/erc.local.js` |
+| US-015 Sedes | ✅ | `tools/js/sedes.js`, `store.js` |
+| US-016 Catálogo de 434 tipos | ✅ | `tools/js/catalogo.js`, `site/data/catalogo.js` |
 | US-017 Conductores y cédula | ✅ | `admin_parametrizacion.js` |
 | US-018 Indicadores personales | ✅ | `dashboards.js` |
+| Herramientas de datos (v2.6) | ✅ página `tools/index.html` (HTML/CSS/JS, en el navegador): usuarios de ERC, sedes, catálogo y empresas de ERC | `tools/js/*.js` |
+| Ubicación de usuarios de ERC (v2.6) | ✅ sigla → sedes → empresas de ERC → GHT / «SIN ORGANIZACIÓN DEFINIDA»; TDC/SEG como GHT; cargo precargado | `store.js` (`empresas_erc_sembrar`, `erc_pendientes_resolver`, `erc_areas_a_ght`, `cargos_sembrar`) |
+| Interfaz (v2.6) | ✅ menú móvil, vista horizontal, accesibilidad de diálogos, Tipo de novedad buscable, filtros en cascada | `main.css`, `modal_a11y.js`, `nueva_novedad.js`, `admin_parametrizacion.js` |
 
 ---
 
@@ -48,7 +56,7 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 
 ## Fase 0: Fundamentos y línea base
 
-- [ ] T-001: ADR de D-001 (Node.js sin PHP), D-002, D-003, D-004 (Azure), D-005…D-012 [P]
+- [ ] T-001: ADR de D-001 (Node.js sin PHP), D-002, D-003, D-004 (Azure), D-005…D-014 [P]
   - Files: `docs/adr/0001…0012`
   - Acceptance: ADR aprobados; contraseñas, adjuntos y correo no bloquean (son parámetros, T-024)
 - [ ] T-002: **Prueba de concepto Node.js → Azure SQL con Managed Identity** [P]
@@ -56,12 +64,12 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
   - Acceptance: una Web App Node.js en Azure ejecuta `SELECT` e `INSERT` parametrizados con `mssql` sin contraseña; si falla, plan B (.NET 8 para el API)
 - [ ] T-003: Crear el monorepo (`infra/ db/ api/ web/ shared/ tools/ docs/`) y mover el sitio actual a `web/` [P]
   - Acceptance: el sitio abre igual que hoy; `docs/sdd/` incluido; `.gitignore` con `storage/*.json`, `erc.local.js`, `tools/erc/usuarios*.json`
-- [ ] T-004: Bicep: dos Web Apps (Node.js) con slots staging, Azure SQL, Key Vault, Blob, Application Insights [Dep: T-003]
+- [ ] T-004: Bicep: **una** Web App (Node.js, sitio + API) con slot staging, Azure SQL, Key Vault, Blob, Application Insights [Dep: T-003]
   - Files: `infra/main.bicep`, `infra/modules/*`, `infra/parameters.dev.json`
   - Acceptance: `az deployment` crea dev completo y repetible
 - [ ] T-005: Managed Identity, App Settings y referencias a Key Vault [Dep: T-004]
   - Acceptance: ningún secreto en el repositorio (Art. IV)
-- [ ] T-006: GitHub Actions con OIDC: `ci`, `infra`, `deploy-api`, `deploy-web`, `db-migrate` [Dep: T-003]
+- [ ] T-006: GitHub Actions con OIDC: `ci`, `infra`, `deploy-app` (compila `web/` y `api/`, copia el sitio a la carpeta pública del API), `db-migrate` [Dep: T-003]
   - Acceptance: un push ejecuta pruebas y despliega a staging; prod con aprobación manual
 - [ ] T-007: Pruebas E2E que congelan el comportamiento del prototipo [P] [Story: US-001, 002, 003, 005, 009, 010, 015]
   - Acceptance: login por permiso y por sigla, registrar con regla Terrestre/OTT, responder→replicar→resolver, usuario con 2 de 5 sedes ve solo esas
@@ -83,7 +91,7 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
   - Acceptance: ninguna contraseña en texto plano en BD, logs ni repositorio; no se cargan `admin/admin123` ni cuentas de demostración
 - [ ] T-016: Validación post-carga (conteos, huérfanos) [Dep: T-014, T-015]
 - [ ] T-017: *(Opcional)* Importador de la plantilla de carga masiva v1.1 (sección C de `data-model.md`) [Dep: T-012]
-- [ ] T-018: **Gate de datos:** resolver con el PO las 28 organizaciones «(por asignar)», los 45 usuarios con siglas fuera del CSV y la sigla `FF-BQ`; aprobar el informe de carga **antes de las pruebas funcionales** [Dep: T-016]
+- [ ] T-018: **Gate de datos:** reasignar a su empresa real los usuarios que quedaron en «SIN ORGANIZACIÓN DEFINIDA» (16 en el prototipo: TZ, COO, GRSAC, PRUEBA, GRTSS, TEC, ADC) y resolver la sigla `FF-BQ`; llevar a Azure SQL el resultado de las migraciones del prototipo (sedes, empresas de ERC, TDC/SEG→GHT); aprobar el informe de carga **antes de las pruebas funcionales** [Dep: T-016]
 - [ ] T-019: Decidir si el catálogo de Causas será editable en pantalla [P]
 
 ## Fase 2: Web API (Node.js)
@@ -122,16 +130,19 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 - [ ] T-065: Exportación con los filtros del listado, limitada a lo visible, con saneo de fórmulas CSV [Dep: T-061]
 
 ### Adjuntos y correo [US-013]
-- [ ] T-070: Adjuntos en **Azure Blob** (privado, Managed Identity, URL SAS corta) con límites de `Configuracion` [Dep: T-050]
+- [ ] T-070: Adjuntos en **Azure Blob** a través del Web API: `POST /novedades/{id}/adjuntos` (multipart) con permiso por novedad, validación de tipo por contenido y de tamaño/cantidad con `Configuracion`, blob con nombre GUID vía Managed Identity y fila en `Novedad_Adjunto`; descarga `GET /adjuntos/{id}` con URL SAS de vida corta (`adjuntos.sas_vida_segundos`) [Dep: T-050, T-024]
+  - Acceptance: un archivo renombrado a `.pdf` se rechaza (415); sin permiso sobre la novedad no hay enlace (403); el enlace caduca; el contenedor no es público; los límites son iguales en cliente y servidor
+- [ ] T-073: Ciclo de vida de adjuntos: regla de Storage para borrar huérfanos y aplicar `adjuntos.retencion_dias` [Dep: T-070]
+- [ ] T-074: *(Opcional)* Antivirus con Defender for Storage o equivalente; validar costo antes de activar [Dep: T-070]
 - [ ] T-071: *(Diferida)* Correo con **Azure Communication Services**: implementación ACS de `NotificadorCorreo`, cola `CorreoPendiente`, WebJob con reintentos y registros DNS (SPF, DKIM, DMARC) [Dep: T-072, D-010]
 - [ ] T-072: Interfaz `NotificadorCorreo` con implementación nula y `correo.habilitado = false` [Dep: T-024]
 
 ### Auditoría
 - [ ] T-075: Auditoría de usuarios, permisos, organizaciones, sedes, catálogos y estados (FR-048) [Dep: T-023, T-025, T-040]
 
-## Fase 3: Web Site
+## Fase 3: Sitio (cliente del API)
 
-- [ ] T-080: `api_cliente.js` y sesión con token firmado (reemplaza `backend.js`); el sitio no tiene acceso a SQL [Dep: T-021]
+- [ ] T-080: `api_cliente.js` y sesión con token firmado (reemplaza `backend.js`); el sitio no tiene acceso a SQL ni datos reales embebidos (`seed.js`, `erc.local.js` no se publican; catálogos, sedes y usuarios vienen del API) [Dep: T-021]
 - [ ] T-081: Login (filtro por sigla), cabecera y menú; Parametrización [Dep: T-080]
 - [ ] T-082: Tipos de operación, tipologías, Fincas y Organizaciones (sigla, sedes, filtro múltiple) [P] [Dep: T-081, T-030, T-031, T-025]
 - [ ] T-083: Usuarios (cédula, sedes con acceso, conductores) [P] [Dep: T-081, T-023]
@@ -144,11 +155,11 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 ## Fase 4: Endurecimiento y salida
 
 - [ ] T-090: Seguridad: CSP, HSTS, cookies seguras, límite de intentos de login, retiro de credenciales de demostración, `npm audit` [P]
-- [ ] T-091: Prueba de rendimiento con 75 usuarios simultáneos (p95 dashboards < 2 s) [P] [Dep: T-087]
+- [ ] T-091: Prueba de rendimiento con 75 usuarios simultáneos (cerca de 50 + margen; base de 500 usuarios activos; p95 dashboards < 2 s) para dimensionar instancias y nivel de Azure SQL [P] [Dep: T-087]
 - [ ] T-092: Alertas en Application Insights y de presupuesto [P] [Dep: T-087]
 - [ ] T-093: Accesibilidad AA y móvil 375 px [P] [Dep: T-087]
 - [ ] T-094: Ensayo de migración completa en preproducción con plan de reversión [Dep: T-016, T-087]
-- [ ] T-095: *Cutover* a producción (swap de slots, verificación de humo) [Dep: T-094, T-090, T-091]
+- [ ] T-095: *Cutover* a producción (swap de slot, verificación de humo) [Dep: T-094, T-090, T-091]
 - [ ] T-096: Documentación final: README, OpenAPI, ADR y actualización del SDD [P]
 
 ---

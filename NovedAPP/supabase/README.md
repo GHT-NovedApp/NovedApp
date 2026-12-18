@@ -7,7 +7,8 @@ supabase/
 ├── migrations/
 │   ├── 0001_esquema.sql           Tablas, índices y configuración inicial
 │   ├── 0002_seguridad_rls.sql     Funciones de permisos + Row Level Security (la seguridad real)
-│   └── 0003_storage_adjuntos.sql  Bucket privado «adjuntos» y sus políticas
+│   ├── 0003_storage_adjuntos.sql  Bucket privado «adjuntos» y sus políticas
+│   └── 0004_sedes_siglas.sql      Sigla y sedes de las organizaciones; sigla y sedes de los usuarios
 ├── functions/
 │   ├── usuarios/                  Alta/edición/renombre/cambio de clave de cuentas (usa la clave de administración de Auth)
 │   ├── notificar-correo/          Envío de correos de aviso con Resend
@@ -29,7 +30,7 @@ El front (`site/`) habla con Supabase desde `site/js/backend.js`. Si `site/js/su
 ## Puesta en marcha (proyecto `oskqsytouvlhcpgkzdig`)
 
 ### 1. Crear el esquema
-En el panel de Supabase → **SQL Editor**, pega y ejecuta **en orden** `0001`, `0002` y `0003` (o con la CLI: `npx supabase@latest link --project-ref oskqsytouvlhcpgkzdig` y luego `npx supabase@latest db push`).
+En el panel de Supabase → **SQL Editor**, pega y ejecuta **en orden** `0001`, `0002`, `0003` y `0004` (o con la CLI: `npx supabase@latest link --project-ref oskqsytouvlhcpgkzdig` y luego `npx supabase@latest db push`).
 
 ### 2. Cerrar el registro público
 **Authentication → Sign In / Providers → Email**: desactiva **Allow new users to sign up** (las cuentas las crea solo la función `usuarios`). Deja la longitud mínima de contraseña en 6.

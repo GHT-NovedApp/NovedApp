@@ -149,9 +149,43 @@ function dash_montar_busqueda(raiz) {
 }
 function dash_montar_panel(raiz, ctx) { if (window.NA.panel) window.NA.panel.init(raiz, ctx); }
 
+/**
+ * Botón «Sedes» (junto al título NovedApp, en la franja verde, solo en el tablero): para quien tiene acceso a 2 o más sedes de su organización, elige cuáles ve (una, varias o todas).
+ * La selección se guarda por usuario y se recuerda al volver a entrar. Sin varias sedes no se muestra.
+ */
+function dash_sedes_filtro() {
+    const disp = sedes_vista_disponibles(SESSION.usuario);
+    if (!disp.length) return '';
+    const sel = sedes_vista_efectivas(SESSION.usuario);
+    const marcadas = sel || disp.map(s => s.codigo);
+    const etiqueta = sel ? sel.length + ' de ' + disp.length : 'Todas (' + disp.length + ')';
+    const abierto = !!window.__na_sv_abierto; window.__na_sv_abierto = false;   // el cambio repinta la página: se queda abierto mientras eliges
+    return '<details class="sv' + (sel ? ' sv--activo' : '') + '" id="sv-panel"' + (abierto ? ' open' : '') + '><summary title="Elige las sedes que quieres ver">' +
+        'Sedes: <strong>' + etiqueta + '</strong></summary>' +
+        '<div class="sv__panel" role="group" aria-label="Sedes que veo en el tablero"><p class="sv__ayuda">Elige las sedes que quieres ver. Se recuerda para la próxima vez.</p>' +
+        '<div class="sv__lista">' + disp.map(s => '<label class="sv__op"><input type="checkbox" value="' + h(s.codigo) + '"' + (marcadas.includes(s.codigo) ? ' checked' : '') + '> <span class="sv__cod">' + h(s.codigo) + '</span> ' + h(s.nombre) + '</label>').join('') + '</div>' +
+        '<div class="sv__acc"><button type="button" class="btn btn--outline btn--sm" data-sv="todas">Ver todas</button></div></div></details>';
+}
+function dash_montar_sedes(raiz) {
+    const panel = raiz.querySelector('#sv-panel');
+    if (!panel) return;
+    const aplicar = codigos => { sedes_vista_guardar(SESSION.usuario, codigos); window.__na_sv_abierto = true; pintar('GET', {}, null); };
+    panel.querySelectorAll('.sv__lista input').forEach(i => i.addEventListener('change', () => {
+        const marcadas = Array.from(panel.querySelectorAll('.sv__lista input:checked')).map(x => x.value);
+        if (!marcadas.length) { i.checked = true; return; }   // al menos una sede a la vista; para ver todas está «Ver todas»
+        aplicar(marcadas);
+    }));
+    const todas = panel.querySelector('[data-sv="todas"]');
+    if (todas) todas.addEventListener('click', () => aplicar([]));
+    document.addEventListener('click', function cerrar(e) {   // clic fuera: se cierra
+        if (!document.body.contains(panel)) { document.removeEventListener('click', cerrar); return; }
+        if (!panel.contains(e.target)) panel.open = false;
+    });
+}
+
 // ══ Administrador ════════════════════════════════════════════════════════════════════════════════════════════════════
 NA.pages.dashboard_admin = {
-    title: 'Dashboard',
+    title: 'Panel de Novedades',
     css: ['indicadores.css', 'dashboard.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         verificar_sesion();
@@ -160,7 +194,7 @@ NA.pages.dashboard_admin = {
         // La torre de control usa su propio panel
         if (SESSION.perfil === 'torre_control') redirigir('dashboard_torre' + (http_build_query(ctx.get) ? '?' + http_build_query(ctx.get) : ''));
         const g = ctx.get;
-        const todas = novedades_visibles_para_sesion();
+        const todas = novedades_vista_para_sesion();
 
         // Filtros — por defecto se muestran las novedades activas (abiertas + en gestión)
         const ESTADOS_VALIDOS = ['activas', 'abierta', 'en_gestion', 'resuelta', 'reporte', 'todas'];
@@ -315,7 +349,7 @@ NA.pages.dashboard_torre = {
         exigir_capacidad('ver_dashboard');
         dash_recordar_vista();
         const g = ctx.get;
-        const todas = novedades_visibles_para_sesion();
+        const todas = novedades_vista_para_sesion();
         const f_search = trim(g.search), f_estado = g.estado === undefined ? 'activas' : trim(g.estado);   // por defecto: abiertas + en gestión
         const f_actor = trim(g.actor), f_tip = trim(g.tipologia), f_op = trim(g.operacion), f_desde = trim(g.desde), f_hasta = trim(g.hasta);
         const f_estados = dash_estados_multi(g);
@@ -391,7 +425,7 @@ function dash_simple(ctx, cfg) {
     dash_recordar_vista();
     const g = ctx.get;
     const mi_actor = SESSION.tipo_actor, mi_usuario = SESSION.usuario;
-    const mis = novedades_visibles_para_sesion();   // regla única de acceso (visibilidad)
+    const mis = novedades_vista_para_sesion();   // regla única de acceso (visibilidad)
     const f_search = trim(g.search), f_estado = g.estado === undefined ? 'activas' : trim(g.estado);
     const f_estados = dash_estados_multi(g);
     REQUEST_F = { estado: f_estado, estados: f_estados };
@@ -449,7 +483,7 @@ NA.pages.dashboard_gestor = {
             },
         });
     },
-    mount(raiz, ctx) { dash_montar_busqueda(raiz); dash_montar_panel(raiz, ctx); },
+    mount(raiz, ctx) { dash_montar_busqueda(raiz); dash_montar_sedes(raiz); dash_montar_panel(raiz, ctx); },
 };
 
 NA.pages.dashboard_reportante = {
@@ -471,5 +505,5 @@ NA.pages.dashboard_reportante = {
             },
         });
     },
-    mount(raiz, ctx) { dash_montar_busqueda(raiz); dash_montar_panel(raiz, ctx); },
+    mount(raiz, ctx) { dash_montar_busqueda(raiz); dash_montar_sedes(raiz); dash_montar_panel(raiz, ctx); },
 };

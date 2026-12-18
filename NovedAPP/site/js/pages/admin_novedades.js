@@ -12,7 +12,7 @@
     const AN_CAMPOS_PRE = {
         Terrestre: ['OTT', 'Conductor', 'Auxiliar', 'Cedula', 'Placa', 'EAI', 'UC', 'OTA'],
         Aereo: ['MAWB', 'HAWB', 'Vuelo', 'Num. Cajas', 'Piezas Reservadas', 'Cajas Reservadas'],
-        General: ['EXP ID', 'Numero Guia', 'Cliente', 'Producto', 'Cantidad', 'Observaciones'],
+        General: ['EXP ID', 'Despacho', 'Numero Guia', 'Cliente', 'Producto', 'Cantidad', 'Observaciones'],
     };
 
     // Campos que ofrece cada grupo de informacion adicional (clave = name del input en nueva_novedad)
@@ -113,12 +113,12 @@
     }
 
     function render_modal(TIPOLOGIAS, tipos_op, taxonomia) {
-        let o = '<div class="modal-overlay" id="modal-overlay"><div class="modal-box an-x21"><div class="modal-header"><div class="an-x22">' +
+        let o = '<div class="modal-overlay" id="modal-overlay"><div class="modal-box an-x21" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div class="an-x22">' +
             '<h3 class="an-x23" id="modal-title">Crear Tipo de Novedad</h3>' +
             '<ol class="an-stepper" id="an-stepper" aria-label="Pasos para crear un tipo de novedad">' +
             ['Clasificación', 'Permisos', 'Características', 'Campos'].map((t, i) =>
                 '<li><button type="button" class="an-step' + (i === 0 ? ' is-active' : '') + '" id="step-ind-' + (i + 1) + '" data-an-act="irpaso" data-n="' + (i + 1) + '"><span class="an-step__n">' + (i + 1) + '</span>' + t + '</button></li>').join('') +
-            '</ol></div><button class="modal-close" type="button" data-an-act="cerrar">×</button></div>' +
+            '</ol></div><button class="modal-close" type="button" data-an-act="cerrar" aria-label="Cerrar">×</button></div>' +
             '<div class="modal-body"><form method="post" id="form-param">' +
             '<input type="hidden" name="accion" id="form-accion" value="crear"><input type="hidden" name="titulo" id="f-titulo-hidden">' +
             '<input type="hidden" name="eje" id="f-eje-hidden"><input type="hidden" name="tipo_cls" id="f-tipo-hidden"><input type="hidden" name="subtipo" id="f-subtipo-hidden">';
@@ -140,8 +140,8 @@
             '</div></div>' +
             '<div class="field-group"><label class="field-label" for="f-desc">Descripción<span class="an-x28">— Cuándo aplica esta novedad</span></label>' +
             '<textarea name="descripcion" id="f-desc" class="form-control" rows="4" placeholder="Describe cuándo aplica esta novedad..."></textarea></div>' +
-            '<div class="field-group"><label class="field-label" for="f-causales">Causales<span class="an-x28">— Una por línea</span></label><div class="an-x51">' +
-            '<textarea name="causales_texto" id="f-causales" class="form-control an-x52" rows="4" placeholder="FALLA_TECNICA&#10;ERROR_OPERARIO&#10;CONDICION_CLIMATICA"></textarea>' +
+            '<div class="field-group"><label class="field-label" for="f-causales">Causales <span class="req" aria-hidden="true">*</span><span class="an-x28">— Una por línea, mínimo una</span></label><div class="an-x51">' +
+            '<textarea name="causales_texto" id="f-causales" class="form-control an-x52" rows="4" aria-required="true" placeholder="FALLA_TECNICA&#10;ERROR_OPERARIO&#10;CONDICION_CLIMATICA"></textarea>' +
             '<span class="an-x53" id="badge-caus">0</span></div></div></div>' +
             '<div id="m-resumen" style="display:none;margin-top:.75rem;padding:.5rem .85rem;background:#f2f5f1;border-radius:6px;border:1px solid var(--border-color);font-size:.78rem;display:none">' +
             '<span class="an-x33">Clasificación: </span><span class="an-x34" id="m-res-text"></span></div></div>';
@@ -230,6 +230,8 @@
                 msg(false, 'El título y la tipología son obligatorios.');
             } else if (invalidas.length) {
                 msg(false, 'Una tipología elegida no existe o está inactiva: ' + invalidas.join(', ') + '.');
+            } else if (!String(d.causales_texto || '').split('\n').some(x => !empty_(trim(x)))) {
+                msg(false, 'Agrega al menos una causal: es obligatoria para guardar el tipo de novedad.');
             } else {
                 const tipologia = tipologias[0];
                 tipologias = [tipologia];
@@ -398,9 +400,10 @@
                 irPaso(1);
             }
             modalOverlay.classList.add('open');
+            if (window.NA_Modal) window.NA_Modal.abrir(modalOverlay, { alCerrar: cerrarModal });
         }
 
-        function cerrarModal() { modalOverlay.classList.remove('open'); limpiarForm(); }
+        function cerrarModal() { modalOverlay.classList.remove('open'); limpiarForm(); if (window.NA_Modal) window.NA_Modal.cerrar(modalOverlay); }
 
         function limpiarForm() {
             _mE = { eje: '', tipo: '', subtipo: '', nombre: '', tipologias: [] };
@@ -432,14 +435,30 @@
             _paso = 1;
         }
 
+        function errorClasificacion(texto) {
+            const paso = $('modal-step-1');
+            let av = $('cls-error');
+            if (!texto) { if (av) av.remove(); return true; }
+            if (!av) { av = document.createElement('div'); av.id = 'cls-error'; av.className = 'alert alert--error'; av.setAttribute('role', 'alert'); paso.insertBefore(av, paso.firstChild); }
+            av.textContent = texto;
+            const body = document.querySelector('.modal-body'); if (body) body.scrollTop = 0;
+            return false;
+        }
+
         function validarClasificacion() {
+            errorClasificacion('');
             const ops = document.querySelectorAll('input[name="tipo_operacion[]"]:checked');
-            if (!ops.length) { alert('Selecciona al menos un tipo de operación.'); return false; }
-            if (!_mE.eje) { alert('Selecciona el eje.'); return false; }
-            if (!_mE.tipo) { alert('Selecciona el tipo.'); return false; }
-            if (!_mE.subtipo) { alert('Selecciona el subtipo.'); return false; }
-            if (!_mE.nombre || _mE.nombre.split(/\s+/).length < 2) { alert('Escribe el nombre de la novedad (Acción + Complemento).'); return false; }
-            if (!_mE.tipologias.length) { alert('Selecciona la tipología.'); return false; }
+            if (!ops.length) return errorClasificacion('Selecciona al menos un tipo de operación.');
+            if (!_mE.eje) return errorClasificacion('Selecciona el eje.');
+            if (!_mE.tipo) return errorClasificacion('Selecciona el tipo.');
+            if (!_mE.subtipo) return errorClasificacion('Selecciona el subtipo.');
+            if (!_mE.nombre || _mE.nombre.split(/\s+/).length < 2) return errorClasificacion('Escribe el nombre de la novedad (Acción + Complemento).');
+            if (!_mE.tipologias.length) return errorClasificacion('Selecciona la tipología.');
+            const fc = $('f-causales');
+            if (!fc || !fc.value.split('\n').some(l => l.trim() !== '')) {
+                if (fc) fc.focus();
+                return errorClasificacion('Escribe al menos una causal (una por línea): es obligatoria para continuar.');
+            }
             $('f-titulo-hidden').value = idDe(_mE.nombre);
             $('f-eje-hidden').value = _mE.eje; $('f-tipo-hidden').value = _mE.tipo; $('f-subtipo-hidden').value = _mE.subtipo;
             $('s2-resumen').textContent = _mE.eje + '  ' + _mE.tipo + '  ' + _mE.subtipo + '  ' + _mE.nombre + ' [' + _mE.tipologias.join(' / ') + ']';
@@ -540,7 +559,7 @@
         function validarNombreModal(input) {
             const val = input.value.trim(), hint = $('m-nombre-hint');
             if (val.split(/\s+/).length < 2) {
-                hint.style.color = '#c0392b'; hint.textContent = val.length > 1 ? 'Agrega un complemento. Ej: Accidente de Trabajo' : '';
+                hint.style.color = 'var(--danger)'; hint.textContent = val.length > 1 ? 'Agrega un complemento. Ej: Accidente de Trabajo' : '';
                 $('m-grp-tipologia').style.display = 'none'; _mE.nombre = ''; return;
             }
             _mE.nombre = val;

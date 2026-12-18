@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     }
     const perfil = esAdmin ? d.perfil : (previo?.perfil ?? d.perfil);
     const activo = previo ? (d.activo === undefined ? previo.activo : !!d.activo) : true;
-    const puedeParam = esAdmin ? (perfil === "torre_control" && !!d.puede_parametrizar) : (previo?.puede_parametrizar ?? false);
+    const puedeParam = esAdmin ? (perfil !== "administrador" && !!d.puede_parametrizar) : (previo?.puede_parametrizar ?? false);
     if (previo && usuario === yo.yo && !activo) throw new ErrorHttp(409, "No puedes inactivar tu propia cuenta.");
     if (previo && previo.perfil === "administrador" && previo.activo && (perfil !== "administrador" || !activo)) {
       const { count } = await servicio.from("usuario").select("nombre_usuario", { count: "exact", head: true })
@@ -83,7 +83,9 @@ Deno.serve(async (req) => {
     }
 
     const fila = { nombre, rol_organizacional: cargo, perfil, puede_parametrizar: puedeParam, tipo_actor: String(d.tipo_actor).trim(),
-      organizacion: String(d.organizacion).trim(), correo, activo };
+      organizacion: String(d.organizacion).trim(), correo, activo,
+      sigla: String(d.sigla ?? "").trim().toUpperCase().slice(0, 30), actor_sigla: String(d.actor_sigla ?? "").trim().slice(0, 30),
+      sedes: Array.isArray(d.sedes) ? d.sedes.map((x: unknown) => String(x).trim().toUpperCase()).filter(Boolean) : [] };
 
     // ── Crear ───────────────────────────────────────────────────────────────────────────────────────────────────
     if (!previo) {

@@ -4,10 +4,15 @@
   display:flex;
   justify-content:space-between;
   align-items:center;
+  flex-wrap:wrap;
+  gap:.5rem;
   margin-bottom:.85rem;
 }
 .dr-x2 {
   margin-left:auto;
+  display:flex;
+  flex-wrap:wrap;
+  gap:.5rem;
 }
 .dr-x3 {
   display:flex;
@@ -21,7 +26,7 @@
   margin-bottom:.5rem;
 }
 .dr-x4 {
-  font-size:.72rem;
+  font-size:.75rem;
   font-weight:700;
   color:var(--text-muted);
   text-transform:uppercase;
@@ -37,10 +42,10 @@
   cursor:pointer;
 }
 .dr-x6 {
-  color:var(--secondary-color);
+  color:var(--secondary-dark);
 }
 .dr-x7 {
-  font-size:.65rem;
+  font-size:.75rem;
   margin-left:4px;
 }
 .dr-x8 {
@@ -55,7 +60,7 @@
   color:var(--text-muted);
 }
 .dr-x11 {
-  color:var(--secondary-color);
+  color:var(--secondary-dark);
   font-weight:600;
 }
 .dr-x12 {
@@ -64,7 +69,7 @@
   white-space:nowrap;
 }
 .dr-x13 {
-  font-size:.65rem;
+  font-size:.75rem;
   display:inline-flex;
   margin-top:2px;
 }
@@ -73,7 +78,7 @@
   color:var(--text-muted);
 }
 .dr-x15 {
-  font-size:.65rem;
+  font-size:.75rem;
   background:var(--primary-color);
   color:#fff;
   padding:1px 5px;

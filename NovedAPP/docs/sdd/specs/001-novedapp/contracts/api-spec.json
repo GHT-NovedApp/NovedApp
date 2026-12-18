@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "NovedApp Web API",
-    "version": "2.1.0-draft",
-    "description": "Contrato propuesto del Web API (Azure App Service, Node.js) para NovedApp. Base: /api/v1. Los errores usan application/problem+json. Autenticación con cuentas propias y usuarios de ERC (el login devuelve un token bearer). Los adjuntos se guardan en Azure Blob Storage. El correo se envía mediante una cola y Azure Communication Services cuando el PO lo active. Pendiente de ampliar (v2.1): sedes de organización y de usuario, sigla, cédula, sede de la novedad y login contra ERC."
+    "version": "2.3.0-draft",
+    "description": "Contrato propuesto del Web API (Azure App Service, Node.js; la misma aplicación sirve el sitio estático en / y esta API en /api/v1) para NovedApp. Base: /api/v1. Los errores usan application/problem+json. Autenticación con cuentas propias y usuarios de ERC (el login devuelve un token bearer). Los adjuntos se guardan en Azure Blob Storage. El correo se envía mediante una cola y Azure Communication Services cuando el PO lo active. Pendiente de ampliar (v2.1): sedes de organización y de usuario, sigla, cédula, sede de la novedad y login contra ERC. v2.2: los adjuntos se suben a través del API (validación por contenido) y se descargan con URL SAS de vida corta."
   },
   "servers": [
     {
@@ -1320,7 +1320,7 @@
           "Novedades"
         ],
         "summary": "Adjuntar un archivo a la novedad (se guarda en Azure Blob Storage, contenedor privado)",
-        "description": "Valida tipo y tamaño. Valores propuestos pendientes de confirmar: JPG, PNG, PDF, Excel y Word; máximo 10 MB por archivo y 5 por mensaje. Pueden verlo solo quienes pueden ver la novedad.",
+        "description": "Valida el tipo por el contenido real del archivo (no solo la extensión) y el tamaño. Valores de referencia pendientes de confirmar: JPG, PNG, PDF, Excel y Word; máximo 10 MB por archivo y 5 por mensaje (parámetros de Configuracion). Lo pueden ver solo quienes pueden ver la novedad.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1410,7 +1410,7 @@
         "tags": [
           "Novedades"
         ],
-        "summary": "Descargar un adjunto (la API entrega el archivo o una URL SAS de vida corta)",
+        "summary": "Obtener el enlace de descarga de un adjunto (URL SAS de vida corta, referencia 120 segundos; se comprueba el permiso en cada petición)",
         "responses": {
           "200": {
             "description": "Archivo",
@@ -1575,7 +1575,7 @@
           "Salud"
         ],
         "summary": "Parámetros vigentes que el cliente necesita para validar (contraseñas, adjuntos, estado del correo)",
-        "description": "Los valores se fijan en la migración y viven en la configuración del API (tabla Configuracion). El Web Site los lee de aquí y no los duplica.",
+        "description": "Los valores se fijan en la migración y viven en la configuración del API (tabla Configuracion). El sitio los lee de aquí y no los duplica.",
         "responses": {
           "200": {
             "description": "OK",

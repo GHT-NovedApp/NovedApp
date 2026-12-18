@@ -1,7 +1,11 @@
-# Datos de personas y hashes de contraseñas: generados en local por tools/erc/importar_erc.php. NUNCA al repositorio ni a GitHub Pages.
+# Datos de personas y hashes de contraseñas: generados en local con tools/index.html (herramienta «Usuarios de ERC»). NUNCA al repositorio ni a GitHub Pages.
 NovedAPP/site/data/erc.local.js
+NovedAPP/site/data/cargos.local.js
+NovedAPP/site/data/empresas_erc.local.js
+NovedAPP/site/data/erc_actores.local.js
 NovedAPP/tools/erc/*.local.*
 NovedAPP/tools/erc/usuarios*.json
 # Claves y entornos
 .env
 .env.*
+!.env.example

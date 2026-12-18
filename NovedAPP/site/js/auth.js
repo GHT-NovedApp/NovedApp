@@ -122,13 +122,16 @@ function parametrizacion_tabs(activa) {
         ['novedades', 'admin_novedades', 'Tipos de Novedad'], ['usuarios', 'admin_usuarios', 'Usuarios'],
         ['permisos', 'admin_permisos', 'Permisos'], ['organizaciones', 'admin_organizaciones', 'Fincas y Organizaciones'],
     ];
-    let o = '<nav class="ap-tabs" aria-label="Secciones de parametrización">';
+    let lista = '', actual = 'Secciones';
     tabs.forEach(([clave, ruta, texto]) => {
         if (nivel_parametrizacion(clave) === 'ninguno') return;   // sin acceso: la pestaña no se muestra
         const es = clave === activa;
-        o += '<a href="' + R(ruta) + '" class="ap-tab' + (es ? ' active' : '') + '"' + (es ? ' aria-current="page"' : '') + '>' + texto + '</a>';
+        if (es) actual = texto;
+        lista += '<a href="' + R(ruta) + '" class="ap-tab' + (es ? ' active' : '') + '"' + (es ? ' aria-current="page"' : '') + '>' + texto + '</a>';
     });
-    o += '</nav>';
+    // En celular las secciones se recogen en una lista desplegable cuyo botón muestra la sección actual.
+    let o = '<button type="button" class="ap-toggle" data-menu="ap-tabs-lista" aria-expanded="false" aria-controls="ap-tabs-lista"><span>' + actual + '</span></button>' +
+        '<nav class="ap-tabs" id="ap-tabs-lista" data-menu-lista aria-label="Secciones de parametrización">' + lista + '</nav>';
     if (window.PARAM_SOLO_VER) {
         o += '<div class="alert alert--info" role="status">Tu permiso solo te deja <strong>ver</strong> esta sección.</div>';
         o += '<style>.op-head .btn,.pz-nuevo,.op-actions,.pz-actions,.an-x1 .btn,.an-x13{display:none!important}</style>';

@@ -4,7 +4,9 @@
 'use strict';
 (function () {
     const ACTORES_TERRESTRE = ['OTT', 'OTT_TERCEROS'];
+    let _limpiarCombos = [];   // retira los listeners de window de las listas con búsqueda al montar de nuevo
     let _tickFecha = null;   // intervalo del reloj; se limpia en cada mount
+    let _catalogoPintado = null;   // catálogo armado en render(); mount() lo reutiliza en vez de construirlo otra vez
 
     function guardas() { verificar_sesion(); exigir_capacidad('crear_novedades'); }
     // Del grupo terrestre solo son obligatorios empresa, placa y conductor; el resto es opcional (aunque esté habilitado).
@@ -14,6 +16,15 @@
     function catalogo_para_sesion() {
         const mi_actor = SESSION.tipo_actor, js = {};
         const cat = storage_catalogo_completo();
+        // Los usuarios se leen UNA sola vez (cada lectura copia toda la colección); antes se releían 2 veces por tipo de novedad.
+        // Mismo resultado que enrutamiento_obtener_respondentes_usuarios(): usuarios activos, en el mismo orden, cuyo actor está en la lista.
+        const activos = [];
+        const todos = usuarios_todos();
+        Object.keys(todos).forEach(uname => {
+            const u = todos[uname];
+            if (u.activo) activos.push({ usuario: uname, nombre: u.nombre, perfil: u.perfil, tipo_actor: u.tipo_actor, organizacion: u.organizacion, sedes: Array.isArray(u.sedes) ? u.sedes : [] });
+        });
+        const usuarios_de = actores => activos.filter(x => actores.includes(x.tipo_actor)).map(x => Object.assign({}, x));
         Object.keys(cat).forEach(titulo => {
             const n = cat[titulo];
             if (!(n.activo ?? true)) return;
@@ -32,9 +43,9 @@
                 causales: n.causales || [],
                 requiere_respuesta: n.requiere_respuesta || false,
                 actores_respondentes: ar,
-                usuarios_respondentes: enrutamiento_obtener_respondentes_usuarios(ar),
+                usuarios_respondentes: usuarios_de(ar),
                 actores_etiquetables: n.actores_etiquetables || [],
-                usuarios_etiquetables: enrutamiento_obtener_respondentes_usuarios(n.actores_etiquetables || []),
+                usuarios_etiquetables: usuarios_de(n.actores_etiquetables || []),
                 campos_grupo: n.campos_grupo || {},
                 campos_custom: n.campos || [],
                 info_necesaria: n.info_necesaria || [],
@@ -58,7 +69,7 @@
         guardas();
         const tipos_op_activos = tipos_operacion_activos();
         const mi_actor = SESSION.tipo_actor;
-        const novedades_js = catalogo_para_sesion();
+        const novedades_js = _catalogoPintado = catalogo_para_sesion();
         const error_info = ctx.extra && ctx.extra.error_info;
         let o = '';
         if (error_info) o += '<div class="alert alert--warning nn-x1">' + h(error_info) + '</div>';
@@ -91,19 +102,22 @@
     <span class="nn-meta-fecha" id="nn-fecha-live"></span>
   </div>
 
-  <!-- HEADER BAR: título + EXP ID + Despacho -->
+  <!-- HEADER BAR: título + a la derecha Despacho y EXP ID, que solo aparecen si el tipo de novedad los pide -->
   <div class="nn-header-bar">
-    <h2>Registrar Novedad o Evento de Riesgo</h2>
-    <div class="hb-sep"></div>
-    <div class="nn-header-field">
-      <label for="exp_id">EXP ID</label>
-      <input class="nn-x3" type="text" name="exp_id" id="exp_id" placeholder="EXP-00000">
-    </div>
-    <div class="hb-sep"></div>
-    <div class="nn-header-field">
-      <label>Despacho</label>
-      <input class="nn-x4" type="date" name="fecha_despacho" id="fecha_despacho">
-      <input class="nn-x5" type="time" name="hora_despacho"  id="hora_despacho">
+    <h2>Registrar Novedad</h2>
+    <div class="nn-header-der">
+      <div class="nn-header-field hidden" id="despacho-campo">
+        <label for="fecha_despacho">Despacho</label>
+        <input class="nn-x4" type="date" name="fecha_despacho" id="fecha_despacho" disabled>
+        <input class="nn-x5" type="text" name="hora_despacho" id="hora_despacho" disabled inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM"
+               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" aria-label="Hora de despacho (24 horas)"
+               oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d">
+      </div>
+      <div class="hb-sep hidden" id="hb-sep-der"></div>
+      <div class="nn-header-field hidden" id="exp-id-campo">
+        <label for="exp_id">EXP ID</label>
+        <input class="nn-x3" type="text" name="exp_id" id="exp_id" placeholder="EXP-00000" disabled>
+      </div>
     </div>
   </div>
 
@@ -128,12 +142,16 @@
           </select>
         </div>
         <div class="form-group" id="grupo-tipo-novedad">
-          <label class="form-label">Tipo de Novedad <span class="req">*</span>
+          <label class="form-label" for="tipo_novedad_buscar">Tipo de Novedad <span class="req">*</span>
             <span id="hint-tipo-novedad" class="hint nn-x6">— Selecciona tipología primero</span>
           </label>
-          <select id="tipo_novedad" name="tipo_novedad" class="form-control" required>
-            <option value="">Seleccione...</option>
-          </select>
+          <div class="cb" id="cb-tipo">
+            <input type="text" id="tipo_novedad_buscar" class="form-control cb__input" role="combobox" aria-expanded="false" aria-controls="tipo_novedad_lista" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar..." required disabled>
+            <ul id="tipo_novedad_lista" class="cb__lista" role="listbox" aria-label="Tipos de novedad" hidden></ul>
+            <select id="tipo_novedad" name="tipo_novedad" class="cb__select" tabindex="-1" aria-hidden="true">
+              <option value="">Seleccione...</option>
+            </select>
+          </div>
         </div>
       </div>
       <!-- Ayuda: descripcion de la novedad -->
@@ -144,7 +162,29 @@
     </div>
   </div>
 
-  <!-- FILA: Dirigido a — ancho completo -->
+  <!-- FILA 2: Causa (solo si el tipo la tiene) | Descripción -->
+  <div class="nn-fila nn-fila--causa">
+    <div id="select-causal-container" class="hidden nn-card nn-x8">
+      <div class="nn-card-body">
+        <label class="nn-x11" for="causal">Causa</label>
+        <select class="nn-x12" id="causal" name="causal">
+          <option value="">Seleccione una causa...</option>
+        </select>
+      </div>
+    </div>
+    <div class="nn-card nn-x8">
+      <div class="nn-card-head"><span class="nn-card-head-title">Descripción de la Novedad</span></div>
+      <div class="nn-card-body nn-x9">
+        <textarea id="descripcion" name="descripcion" class="form-control nn-x10" required
+                  placeholder="Describa detalladamente la novedad..."
+                  onfocus="this.style.borderColor='var(--secondary-color)'"
+                  onblur="this.style.borderColor='#dde3d9'"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILA 3: Dirigido a (compacto) | Información Adicional -->
+  <div class="nn-fila nn-fila--dest">
   <div id="respondentes-container" class="hidden">
     <div class="nn-card nn-x1">
       <div class="nn-card-head">
@@ -154,22 +194,28 @@
       <div class="nn-card-body">
         <div class="nn-x20">
           <div>
-            <span class="dest-label">Actor Responsable <span class="req">*</span></span>
+            <span class="dest-label">Tipo de Actor <span class="req">*</span></span>
             <select id="sel-actor-resp" class="dest-sel">
-              <option value="">Seleccione un actor...</option>
+              <option value="">Seleccione un tipo de actor...</option>
             </select>
-            <small class="nn-ayuda" id="hint-principal" hidden></small>
           </div>
           <div>
-            <span class="dest-label">Usuario Principal <span class="req">*</span></span>
-            <select id="sel-usuario-resp" name="destinatario_principal" class="dest-sel" disabled>
-              <option value="">Seleccione primero un actor...</option>
-            </select>
+            <span class="dest-label">Actor <span class="req">*</span></span>
+            <div class="cb" id="cb-usuario-resp">
+              <input type="text" id="usuario_resp_buscar" class="dest-sel cb__input" role="combobox" aria-expanded="false" aria-controls="usuario_resp_lista" aria-autocomplete="list" aria-label="Actor: escribe para buscar" autocomplete="off" spellcheck="false" placeholder="Seleccione primero un tipo de actor..." disabled>
+              <ul id="usuario_resp_lista" class="cb__lista" role="listbox" aria-label="Empresas y sedes" hidden></ul>
+              <select id="sel-usuario-resp" class="cb__select" tabindex="-1" aria-hidden="true" disabled>
+                <option value="">Seleccione primero un tipo de actor...</option>
+              </select>
+            </div>
+            <input type="hidden" name="destinatario_principal" id="destinatario-principal" value="">
+            <input type="hidden" name="destino_json" id="destino-json" value="">
           </div>
           <button type="button" class="dest-add-btn" id="btn-agregar-mas" style="height:34px" hidden>
             + Etiquetar otro actor
           </button>
         </div>
+        <small class="nn-ayuda" id="hint-principal" hidden></small>
         <div id="destinatarios-seleccionados" style="display:none;margin-top:.5rem">
           <span class="dest-label">Notificar a:</span>
           <div id="destinatarios-lista" class="dest-tags"></div>
@@ -203,27 +249,7 @@
     </div>
   </div>
 
-  <!-- FILA: Descripcion (65%) | Info Adicional (35%) -->
-  <div class="nn-x7">
-
-    <!-- COL IZQUIERDA: Descripcion + Causal -->
-    <div class="nn-card nn-x8">
-      <div class="nn-card-head"><span class="nn-card-head-title">Descripción del Evento</span></div>
-      <div class="nn-card-body nn-x9">
-        <textarea id="descripcion" name="descripcion" class="form-control nn-x10" required
-                  placeholder="Describa detalladamente el evento..."
-                  onfocus="this.style.borderColor='#3a8c3f'"
-                  onblur="this.style.borderColor='#dde3d9'"></textarea>
-        <div id="select-causal-container" class="hidden">
-          <label class="nn-x11">Causal</label>
-          <select class="nn-x12" id="causal" name="causal">
-            <option value="">Seleccione una causa...</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    <!-- COL DERECHA: Informacion Adicional vertical -->
+    <!-- Información Adicional -->
     <div class="nn-card nn-x8">
       <div class="nn-card-head"><span class="nn-card-head-title">Información Adicional</span></div>
       <div class="nn-card-body nn-x13">
@@ -250,7 +276,6 @@
         </div>
       </div>
     </div>
-
   </div>
 
   <!-- Campos ocultos grupos -->
@@ -287,8 +312,8 @@
 
 <!-- ══ MODAL TERRESTRE ══════════════════════════ -->
 <div class="modal-overlay" id="modal-terrestre">
-<div class="modal-box nn-x32">
-  <div class="modal-header"><h3>&#128666; Datos Terrestres</h3><button type="button" class="modal-close" data-cerrar="terrestre">×</button></div>
+<div class="modal-box nn-x32" role="dialog" aria-modal="true" aria-labelledby="modal-terrestre-titulo">
+  <div class="modal-header"><h3 id="modal-terrestre-titulo">&#128666; Datos Terrestres</h3><button type="button" class="modal-close" data-cerrar="terrestre" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="campo-inline nn-conductor" id="sel-conductor-wrap" hidden>
       <label for="sel-conductor">Conductor de <strong id="sel-conductor-ott"></strong></label>
@@ -318,8 +343,8 @@
 
 <!-- ══ MODAL AEREO ══════════════════════════════ -->
 <div class="modal-overlay" id="modal-aereo">
-<div class="modal-box nn-x32">
-  <div class="modal-header"><h3>&#9992; Datos Aereos</h3><button type="button" class="modal-close" data-cerrar="aereo">×</button></div>
+<div class="modal-box nn-x32" role="dialog" aria-modal="true" aria-labelledby="modal-aereo-titulo">
+  <div class="modal-header"><h3 id="modal-aereo-titulo">&#9992; Datos Aereos</h3><button type="button" class="modal-close" data-cerrar="aereo" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="nn-x37">
       <div class="campo-inline"><label>MAWB</label><input type="text" id="g_mawb" name="mawb" class="form-control" placeholder="083-12345678"></div>
@@ -352,20 +377,20 @@
 
 <!-- ══ MODAL TIEMPOS ════════════════════════════ -->
 <div class="modal-overlay" id="modal-tiempos">
-<div class="modal-box nn-x42">
-  <div class="modal-header"><h3>&#9200; Tiempos Logísticos</h3><button type="button" class="modal-close" data-cerrar="tiempos">×</button></div>
+<div class="modal-box nn-x42" role="dialog" aria-modal="true" aria-labelledby="modal-tiempos-titulo">
+  <div class="modal-header"><h3 id="modal-tiempos-titulo">&#9200; Tiempos Logísticos</h3><button type="button" class="modal-close" data-cerrar="tiempos" aria-label="Cerrar">×</button></div>
   <div class="modal-body">
     <div class="nn-x43">
       <div>
         <div class="nn-x44">Tiempos del Proceso</div>
         <div class="nn-x45">
-          <div class="campo-inline"><label>Hora Reporte</label><input type="time" id="g_hora_reporte" name="hora_reporte" class="form-control"></div>
-          <div class="campo-inline"><label>Hora Est. Arribo</label><input type="time" id="g_hora_est_arribo" name="hora_est_arribo" class="form-control"></div>
-          <div class="campo-inline"><label>Arribo</label><input type="time" id="g_arribo" name="arribo" class="form-control"></div>
-          <div class="campo-inline"><label>Llegada</label><input type="time" id="g_llegada" name="llegada" class="form-control"></div>
-          <div class="campo-inline"><label>Inicio Cargue</label><input type="time" id="g_inicio_cargue" name="inicio_cargue" class="form-control"></div>
-          <div class="campo-inline"><label>Fin Cargue</label><input type="time" id="g_fin_cargue" name="fin_cargue" class="form-control"></div>
-          <div class="campo-inline"><label>Salida</label><input type="time" id="g_salida" name="salida" class="form-control"></div>
+          <div class="campo-inline"><label>Hora Reporte</label><input type="text" id="g_hora_reporte" name="hora_reporte" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Hora Est. Arribo</label><input type="text" id="g_hora_est_arribo" name="hora_est_arribo" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Arribo</label><input type="text" id="g_arribo" name="arribo" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Llegada</label><input type="text" id="g_llegada" name="llegada" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Inicio Cargue</label><input type="text" id="g_inicio_cargue" name="inicio_cargue" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Fin Cargue</label><input type="text" id="g_fin_cargue" name="fin_cargue" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Salida</label><input type="text" id="g_salida" name="salida" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
         </div>
       </div>
       <div>
@@ -395,7 +420,8 @@
         const form = raiz.querySelector('#form-novedad');
         if (!form) return;   // sin tipos disponibles
         const $ = id => raiz.querySelector('#' + id);
-        const CATALOGO = catalogo_para_sesion();
+        const CATALOGO = _catalogoPintado || catalogo_para_sesion();
+        _catalogoPintado = null;
         const TIPO_ACTOR_USUARIO = SESSION.tipo_actor;
         const USUARIOS_ACTIVOS = usuarios_activos_lista();
         const ACTORES_POR_OPERACION = NA_SEED.actores_por_operacion || {};
@@ -447,12 +473,25 @@
             'Placa': ['terrestre', 'placa'], 'EAI': ['terrestre', 'eai'], 'UC': ['terrestre', 'uc'], 'OTA': ['terrestre', 'ota'],
             'MAWB': ['aereo', 'mawb'], 'HAWB': ['aereo', 'hawb'], 'Vuelo': ['aereo', 'num_vuelo'],
             'Piezas Reservadas': ['aereo', 'piezas_reservadas'], 'Cajas Reservadas': ['aereo', 'cajas_reservadas'] };
+        /** Despacho y EXP ID solo existen en el formulario cuando el tipo de novedad los pide: visibles, habilitados y obligatorios
+         *  (en Despacho, la fecha; la hora es opcional); si no, ocultos, vacíos y deshabilitados. */
+        function mostrarEncabezado(id, si) {
+            const w = $(id + '-campo'); if (!w) return;
+            w.classList.toggle('hidden', !si);
+            w.querySelectorAll('input').forEach(i => { i.disabled = !si; if (!si) i.value = ''; });
+            const p = w.querySelector('input'); if (p) p.required = !!si;
+            const sep = $('hb-sep-der'), d = $('despacho-campo'), e = $('exp-id-campo');
+            if (sep && d && e) sep.classList.toggle('hidden', d.classList.contains('hidden') || e.classList.contains('hidden'));
+        }
+        const mostrarExpId = si => mostrarEncabezado('exp-id', si);
+        const mostrarDespacho = si => mostrarEncabezado('despacho', si);
         function prepararInfoNecesaria(nov) {
             const body = $('info-extra-body'), box = $('info-extra-box');
             body.innerHTML = ''; _infoGrupo = [];
             (nov.info_necesaria || []).forEach(c => {
                 const nombre = c.nombre, m = Object.prototype.hasOwnProperty.call(INFO_MAP, nombre) ? INFO_MAP[nombre] : null;
-                if (nombre === 'EXP ID') { const e = $('exp_id'); if (e) e.required = true; return; }
+                if (nombre === 'EXP ID') { mostrarExpId(true); return; }
+                if (nombre === 'Despacho') { mostrarDespacho(true); return; }
                 if (m) {
                     const sel = (nov.campos_grupo || {})[m[0]];
                     if (!sel || sel.indexOf(m[1]) !== -1) _infoGrupo.push({ nombre: nombre, grupo: m[0], campo: m[1] });
@@ -480,7 +519,7 @@
                 const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'campo_custom_nombre[]'; hid.value = nombre;
                 wrap.appendChild(lb); wrap.appendChild(hid); wrap.appendChild(inp); body.appendChild(wrap);
             });
-            const sub = box.querySelector('.nn-sub'); if (sub) sub.textContent = hayObligatorios ? 'Información del evento (* obligatorio)' : 'Información del evento (opcional)';
+            const sub = box.querySelector('.nn-sub'); if (sub) sub.textContent = hayObligatorios ? 'Información de la novedad (* obligatorio)' : 'Información de la novedad (opcional)';
             box.classList.toggle('hidden', !body.children.length);
             // Qué adjuntar: indicación junto a «Adjuntar evidencia» (el adjunto sigue siendo voluntario salvo que el tipo lo exija)
             const guia = $('adjunto-guia');
@@ -493,7 +532,7 @@
             const g0 = $('adjunto-guia'); if (g0) { g0.hidden = true; g0.textContent = ''; }
             aplicarCamposGrupo({});
             const ib = $('info-extra-body'); if (ib) { ib.innerHTML = ''; _infoGrupo = []; $('info-extra-box').classList.add('hidden'); }
-            const ex = $('exp_id'); if (ex) ex.required = false;
+            mostrarExpId(false); mostrarDespacho(false);
             ['terrestre', 'aereo', 'tiempos'].forEach(g => activarPill(g, false));
             const rc = $('respondentes-container'); if (rc) rc.classList.add('hidden');
             _destinatarios = []; actualizarUI_destinatarios();   // al cambiar de tipo no se arrastran destinatarios del anterior
@@ -527,7 +566,7 @@
             const listaEtiq = hayEtiq ? etiq : Array.from(new Set(USUARIOS_ACTIVOS.map(u => u.tipo_actor))).sort();
             [['sel-actor-resp', filtrados, usuarios], ['sel-actor-extra', listaEtiq, usrEtiq]].forEach(cfg => {
                 const sel = $(cfg[0]); if (!sel) return;
-                sel.innerHTML = '<option value="">Seleccione un actor...</option>';
+                sel.innerHTML = '<option value="">Seleccione un tipo de actor...</option>';
                 cfg[1].forEach(actor => {
                     const u2 = cfg[2].filter(u => u.tipo_actor === actor);
                     const o = document.createElement('option'); o.value = actor;
@@ -536,7 +575,7 @@
                 });
             });
             const bAdd = $('btn-agregar-mas'); if (bAdd) bAdd.hidden = !listaEtiq.length;
-            const su = $('sel-usuario-resp'); if (su) { su.innerHTML = '<option value="">Seleccione primero un actor...</option>'; su.disabled = true; }
+            const su = $('sel-usuario-resp'); if (su) { su.innerHTML = '<option value="">Seleccione primero un tipo de actor...</option>'; su.disabled = true; }
             const se = $('sel-usuario-extra'); if (se) { se.innerHTML = '<option value="">Seleccione primero actor...</option>'; se.disabled = true; }
             const pm = $('panel-agregar-mas'); if (pm) pm.style.display = 'none';
             _destinatarios = []; actualizarUI_destinatarios();
@@ -561,7 +600,7 @@
             else if (actores.length === 1) { actor = actores[0]; motivo = 'Propuesto: es el único actor que responde este tipo de novedad.'; }
             if (!actor || !Array.from(selA.options).some(o => o.value === actor)) return;
             selA.value = actor; cargarUsuariosRespondentes();
-            if (usuario && Array.from(selU.options).some(o => o.value === usuario)) { selU.value = usuario; actualizarDestinatarios(); }
+            if (usuario && Array.from(selU.options).some(o => o.value === usuario)) { selU.value = usuario; selU.dispatchEvent(new Event('cb:sync')); actualizarDestinatarios(); }
             else if (ult && usuario) motivo = 'Propuesto el actor de la última vez; elige el usuario.';
             if (hint) { hint.textContent = motivo; hint.hidden = false; }
         }
@@ -588,7 +627,8 @@
             const sel = $('tipo_novedad');
             sel.innerHTML = '<option value="">Seleccione un tipo...</option>';
             let cnt = 0;
-            Object.entries(CATALOGO).forEach(entry => {
+            const nombre_visible = t => t.replace(/_/g, ' ');
+            Object.entries(CATALOGO).sort((a, b) => nombre_visible(a[0]).localeCompare(nombre_visible(b[0]), 'es', { sensitivity: 'base' })).forEach(entry => {   // orden alfabético
                 const titulo = entry[0], n = entry[1];
                 const ts = n.tipologias || (n.tipologia ? String(n.tipologia).split(',') : []);   // un tipo puede pertenecer a varias tipologías
                 if (ts.indexOf(tip) === -1) return;
@@ -639,6 +679,106 @@
             cargarCausales(causales); cargarRespondentes(actores, usuarios, etiq, usuariosEtiq);
         });
 
+        // ── Listas con búsqueda mientras se escribe: «Tipo de Novedad» y «Actor» ───────────────────────────────
+        // El <select> real sigue siendo la fuente de datos (opciones, valor, evento change); esto es solo la interfaz de búsqueda.
+        // cfg: { selectId, inputId, listId, requerido, mensaje, placeholderDeOpcion }
+        //   requerido: el campo bloquea el envío mientras no se elija una opción (mensaje = texto del aviso del navegador).
+        //   placeholderDeOpcion: el texto de ayuda es el de la primera opción del <select> («Seleccione primero un tipo de actor…»).
+        // Para cambiar el valor desde código: sel.value = x; sel.dispatchEvent(new Event('cb:sync')).
+        function crearCombo(cfg) {
+            const sel = $(cfg.selectId), inp = $(cfg.inputId), ul = $(cfg.listId);
+            if (!sel || !inp || !ul) return;
+            const norm = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();   // sin tildes ni mayúsculas
+            let items = [], visibles = [], activo = -1, abierta = false, previo = '';   // previo: valor elegido antes de empezar a escribir
+
+            const etiqueta = () => { const o = sel.options[sel.selectedIndex]; return o && o.value ? o.textContent : ''; };
+            const leer = () => { items = Array.from(sel.options).filter(o => o.value).map(o => ({ value: o.value, texto: o.textContent, n: norm(o.textContent) })); };
+            const validez = () => { if (cfg.requerido) inp.setCustomValidity(sel.value ? '' : cfg.mensaje); };
+
+            function posicionar() {   // la lista es fija para no recortarse con las tarjetas (overflow) del formulario
+                const r = inp.getBoundingClientRect(), abajo = window.innerHeight - r.bottom - 8, arriba = r.top - 8;
+                const sube = abajo < 160 && arriba > abajo, alto = Math.max(120, Math.min(256, sube ? arriba : abajo));
+                ul.style.left = r.left + 'px'; ul.style.width = r.width + 'px'; ul.style.maxHeight = alto + 'px';
+                if (sube) { ul.style.top = 'auto'; ul.style.bottom = (window.innerHeight - r.top + 2) + 'px'; }
+                else { ul.style.bottom = 'auto'; ul.style.top = (r.bottom + 2) + 'px'; }
+            }
+            function marcar() {
+                Array.from(ul.children).forEach((li, i) => li.classList.toggle('is-activo', i === activo));
+                const li = ul.children[activo];
+                if (li && li.id) { inp.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+                else inp.removeAttribute('aria-activedescendant');
+            }
+            function pintar(filtro) {
+                const palabras = norm(filtro).split(/\s+/).filter(Boolean);
+                visibles = items.filter(it => palabras.every(p => it.n.indexOf(p) !== -1));   // cada palabra escrita debe estar en el texto
+                ul.innerHTML = visibles.length
+                    ? visibles.map((it, i) => '<li role="option" id="' + cfg.listId + '_op' + i + '" class="cb__op" data-i="' + i + '" aria-selected="' + (it.value === sel.value) + '">' + h(it.texto) + '</li>').join('')
+                    : '<li class="cb__vacio" role="presentation">Sin coincidencias</li>';
+                activo = visibles.length ? Math.max(0, visibles.findIndex(it => it.value === sel.value)) : -1;
+                marcar();
+            }
+            function abrir(filtro) {
+                pintar(filtro);
+                posicionar();
+                ul.hidden = false; abierta = true;
+                inp.setAttribute('aria-expanded', 'true');
+                marcar();
+            }
+            function cerrar(restaurar) {
+                ul.hidden = true; abierta = false;
+                inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant');
+                if (restaurar) {   // texto escrito sin elegir: vuelve a lo último elegido (el resto del formulario nunca se enteró del vaciado)
+                    if (!sel.value && previo) sel.value = previo;
+                    previo = ''; inp.value = etiqueta(); validez();
+                }
+            }
+            function elegir(i) {
+                const it = visibles[i]; if (!it) return;
+                previo = '';
+                sel.value = it.value;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                inp.value = it.texto; validez(); cerrar(false);
+            }
+            function refrescar() {   // las opciones, el valor o el bloqueo del <select> cambiaron (tipología nueva, otro actor…)
+                previo = '';
+                leer();
+                inp.disabled = sel.disabled;
+                if (cfg.placeholderDeOpcion) inp.placeholder = (sel.options[0] && !sel.options[0].value) ? sel.options[0].textContent : 'Escribe para buscar...';
+                inp.value = etiqueta(); validez();
+                if (abierta) cerrar(false);
+            }
+
+            inp.addEventListener('focus', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
+            inp.addEventListener('click', () => { if (!inp.disabled && !abierta) { abrir(''); inp.select(); } });
+            inp.addEventListener('input', () => { if (sel.value) previo = sel.value; sel.value = ''; validez(); abrir(inp.value); });
+            inp.addEventListener('blur', () => { if (abierta) cerrar(true); });
+            inp.addEventListener('keydown', e => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!abierta) { abrir(''); return; }
+                    if (!visibles.length) return;
+                    activo = (activo + (e.key === 'ArrowDown' ? 1 : -1) + visibles.length) % visibles.length; marcar();
+                } else if (e.key === 'Enter') {
+                    if (abierta) { e.preventDefault(); if (activo >= 0) elegir(activo); }   // Enter elige; no envía el formulario
+                } else if (e.key === 'Escape') {
+                    if (abierta) { e.preventDefault(); cerrar(true); }
+                } else if (e.key === 'Tab') { if (abierta) cerrar(true); }
+            });
+            ul.addEventListener('mousedown', e => e.preventDefault());   // el campo conserva el foco al tocar la lista
+            ul.addEventListener('click', e => { const li = e.target.closest && e.target.closest('.cb__op'); if (li) elegir(parseInt(li.dataset.i, 10)); });
+            sel.addEventListener('cb:sync', refrescar);
+            // Los listeners de window y el observer se retiran al volver a montar la página (antes se acumulaban en cada visita)
+            const ctl = new AbortController(), obs = new MutationObserver(refrescar);
+            window.addEventListener('resize', () => { if (abierta) posicionar(); }, { signal: ctl.signal });
+            window.addEventListener('scroll', () => { if (abierta) posicionar(); }, { capture: true, signal: ctl.signal });
+            obs.observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+            _limpiarCombos.push(() => { ctl.abort(); obs.disconnect(); });
+            refrescar();
+        }
+        _limpiarCombos.splice(0).forEach(f => f());   // los de la visita anterior
+        crearCombo({ selectId: 'tipo_novedad', inputId: 'tipo_novedad_buscar', listId: 'tipo_novedad_lista', requerido: true, mensaje: 'Elige un tipo de novedad de la lista.' });
+        crearCombo({ selectId: 'sel-usuario-resp', inputId: 'usuario_resp_buscar', listId: 'usuario_resp_lista', requerido: false, placeholderDeOpcion: true });
+
         function horaReporteAhora() {
             const n = new Date(), pa = x => String(x).padStart(2, '0'), hr = $('g_hora_reporte');
             if (hr && !hr.value) hr.value = pa(n.getHours()) + ':' + pa(n.getMinutes());
@@ -657,21 +797,61 @@
             });
             selU.disabled = false;
         }
+        // «Actor»: no se listan personas sino la empresa o sede del actor, con su sigla (ej. «FS - Flores Santa Mónica»).
+        // Una entrada por sede activa de cada organización; si la organización tiene una sigla propia que no es de una sede, otra entrada con
+        // todos sus usuarios; y si no tiene sedes ni sigla, solo el nombre. Cada entrada agrupa a los usuarios activos con permiso de vista
+        // sobre esa sede (sin sedes restringidas = ven todas).
+        let _claveDestino = '';   // entrada elegida; se recuerda para proponerla la próxima vez
+        let _destino = null;      // {tipo_actor, organizacion, sede} de la entrada elegida: se guarda en la novedad para filtrar el tablero por sede
+        function entradasDestino(actor, users) {
+            const orgs = organizaciones_todas().filter(o => o.tipo_actor === actor);
+            const porOrg = new Map();
+            users.forEach(u => { const k = u.organizacion || ''; if (!porOrg.has(k)) porOrg.set(k, []); porOrg.get(k).push(u); });
+            const salida = [];
+            porOrg.forEach((us, nombreOrg) => {
+                const o = orgs.find(x => x.nombre === nombreOrg) || null;
+                const sedes = o ? (o.sedes || []).filter(s => s.activa !== false) : [];
+                const ve = (u, cod) => !(u.sedes || []).length || u.sedes.indexOf(cod) !== -1;
+                const agregar = (clave, etiqueta, grupo, sede) => { if (grupo.length) salida.push({ clave: nombreOrg + '|' + clave, etiqueta, usuarios: grupo, org: nombreOrg, sede: sede || '' }); };
+                sedes.forEach(s => agregar(s.codigo, s.codigo + ' - ' + s.nombre, us.filter(u => ve(u, s.codigo)), s.codigo));
+                if (o && o.sigla && !sedes.some(s => s.codigo === o.sigla)) agregar(o.sigla, o.sigla + ' - ' + o.nombre, us);
+                if (!sedes.length && !(o && o.sigla)) agregar('', nombreOrg || 'Sin organización', us);
+            });
+            return salida.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es', { numeric: true, sensitivity: 'base' }));
+        }
+        function opcionesDestinos(selU, actor, users) {
+            entradasDestino(actor, users).forEach(en => {
+                const o = document.createElement('option'); o.value = en.clave; o.textContent = en.etiqueta;
+                o.dataset.usuarios = JSON.stringify(en.usuarios.map(u => ({ usuario: u.usuario, nombre: u.nombre, org: u.organizacion })));
+                o.dataset.org = en.org; o.dataset.sede = en.sede;
+                selU.appendChild(o);
+            });
+            selU.disabled = false;
+        }
+        const quitarPrincipal = () => { _destinatarios = _destinatarios.filter(d => !d.principal); };   // los destinatarios del «Dirigido a» anterior
         function cargarUsuariosRespondentes() {
             const selA = $('sel-actor-resp'), selU = $('sel-usuario-resp'), opt = selA.options[selA.selectedIndex];
-            selU.innerHTML = '<option value="">Seleccione un usuario...</option>';
-            if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); }   // cambió el actor: el principal anterior ya no vale
+            selU.innerHTML = '<option value="">Seleccione una empresa o sede...</option>';
+            _claveDestino = ''; _destino = null;
+            if (_destinatarios.some(d => d.principal)) { quitarPrincipal(); actualizarUI_destinatarios(); }   // cambió el actor: el principal anterior ya no vale
             if (!opt || !opt.value) { selU.disabled = true; return; }
             const users = JSON.parse(opt.dataset.usuarios || '[]');
             if (!users.length) { selU.innerHTML = '<option value="">Sin usuarios para este actor</option>'; selU.disabled = true; return; }
-            opcionesUsuarios(selU, users);
+            opcionesDestinos(selU, opt.value, users);
         }
         function actualizarDestinatarios() {
             const selU = $('sel-usuario-resp'), selA = $('sel-actor-resp'), opt = selU.options[selU.selectedIndex];
-            if (!opt || !opt.value) { if (_destinatarios.some(d => d.principal)) { _destinatarios = _destinatarios.filter(d => !d.principal); actualizarUI_destinatarios(); } return; }
-            const dest = { usuario: opt.value, nombre: opt.dataset.nombre, tipo_actor: selA.value, organizacion: opt.dataset.org, correo: '', principal: true, externo: false };
-            const idx = _destinatarios.findIndex(d => d.principal);
-            if (idx >= 0) _destinatarios[idx] = dest; else _destinatarios.unshift(dest);
+            _claveDestino = ''; _destino = null;
+            if (!opt || !opt.value) { if (_destinatarios.some(d => d.principal)) { quitarPrincipal(); actualizarUI_destinatarios(); } return; }
+            _claveDestino = opt.value;
+            _destino = { tipo_actor: selA.value, organizacion: opt.dataset.org || '', sede: opt.dataset.sede || '' };
+            // La novedad va dirigida a toda la empresa/sede: todos sus usuarios con permiso de vista sobre esa sede son destinatarios «Dirigido a»
+            // (principales). Que cada uno pueda responder o solo ver depende de su permiso del sistema (Gestor/Respondiente o Reportante).
+            const grupo = JSON.parse(opt.dataset.usuarios || '[]');
+            quitarPrincipal();
+            const ids = new Set(grupo.map(u => u.usuario));
+            _destinatarios = grupo.map(u => ({ usuario: u.usuario, nombre: u.nombre, tipo_actor: selA.value, organizacion: u.org, correo: '', principal: true, externo: false }))
+                .concat(_destinatarios.filter(d => !ids.has(d.usuario)));   // si alguien ya estaba como copia, pasa a destinatario
             actualizarUI_destinatarios();
             const am = $('agregar-mas-container'); if (am) am.style.display = 'block';
         }
@@ -768,7 +948,7 @@
             const nota = $('nota-terrestre');
             if (nota) {
                 nota.hidden = !activo;
-                if (activo) nota.textContent = 'Datos terrestres obligatorios: "Dirigido a" es ' + m.destinatariosOTT.map(d => d.nombre).join(', ') + ' (OTT).';
+                if (activo) nota.textContent = 'Datos terrestres obligatorios: "Dirigido a" es ' + Array.from(new Set(m.destinatariosOTT.map(d => d.organizacion || d.nombre))).join(', ') + ' (OTT).';
             }
         }
         // Campos terrestres que deben venir completos (los habilitados en la parametrización del tipo de novedad)
@@ -790,6 +970,9 @@
         function actualizarUI_destinatarios() {
             evaluarTerrestre();
             const lista = $('destinatarios-lista'), cont = $('destinatarios-seleccionados'), json = $('destinatarios-json');
+            const hp = $('destinatario-principal'), pr0 = _destinatarios.find(d => d.principal && !d.externo);
+            if (hp) hp.value = pr0 ? pr0.usuario : '';   // usuario principal que viaja con el formulario
+            const dj0 = $('destino-json'); if (dj0) dj0.value = (pr0 && _destino) ? JSON.stringify(_destino) : '';   // empresa/sede a la que va dirigida
             if (!_destinatarios.length) { cont.style.display = 'none'; json.value = '[]'; return; }
             cont.style.display = 'block';
             lista.innerHTML = _destinatarios.map(d => '<div class="dest-tag' + (d.principal ? ' principal' : '') + '">' + (d.externo ? '&#9993; ' : '') + h(d.nombre) +
@@ -820,8 +1003,9 @@
             if (nombre === 'tiempos') horaReporteAhora();
             if (nombre === 'terrestre') poblarConductores();
             overlay.classList.add('open');
+            if (window.NA_Modal) window.NA_Modal.abrir(overlay, { alCerrar: () => cerrarModalGrupo(nombre) });
         }
-        function cerrarModalGrupo(nombre) { const o = $('modal-' + nombre); if (o) o.classList.remove('open'); }
+        function cerrarModalGrupo(nombre) { const o = $('modal-' + nombre); if (o) { o.classList.remove('open'); if (window.NA_Modal) window.NA_Modal.cerrar(o); } }
         function guardarModalGrupo(nombre) {
             const modal = $('modal-' + nombre);
             const inputs = modal.querySelectorAll('input[name],select[name],textarea[name]');
@@ -877,7 +1061,7 @@
             const tipoSel = $('tipo_novedad').value, cat0 = CATALOGO[tipoSel] || {};
             const hayActores = !$('respondentes-container').classList.contains('hidden');
             if (tipoSel && hayActores && cat0.requiere_respuesta !== false && !_destinatarios.some(d => d.principal && !d.externo)) {
-                e.preventDefault(); errorEnvio('Elige a quién va dirigida la novedad (en «Dirigido a»: el actor y el usuario).'); return;
+                e.preventDefault(); errorEnvio('Elige a quién va dirigida la novedad (en «Dirigido a»: el tipo de actor y el actor).'); return;
             }
             if (terrestreExigido()) {
                 let dt = {}; try { dt = JSON.parse($('datos-terrestre-json').value || '{}'); } catch (x) { /* vacío */ }
@@ -893,7 +1077,7 @@
             if (!e.defaultPrevented) {
                 form.dataset.enviando = '1';   // recuerda el respondente elegido para proponerlo la próxima vez con este tipo de novedad
                 const pr = _destinatarios.find(d => d.principal && !d.externo);
-                if (pr) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, pr.usuario);
+                if (pr && _claveDestino) guardarUltimoDest($('tipo_novedad').value, pr.tipo_actor, _claveDestino);
             }
         });
 
@@ -942,7 +1126,14 @@
         const claves_op_activas = tipos_op_activos.map(t => t.clave);
         if (op && claves_op_activas.includes(op)) ops.push(op);   // solo tipos de operación activos
         if (!ops.length) return { render: true, error_info: 'Elige el tipo de operación.' };
-        if (T(P.descripcion) === '') return { render: true, error_info: 'Describe el evento: la descripción es obligatoria.' };
+        if (T(P.descripcion) === '') return { render: true, error_info: 'Describe la novedad: la descripción es obligatoria.' };
+        if (T(P.hora_despacho) !== '' && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(T(P.hora_despacho))) return { render: true, error_info: 'La hora de despacho debe estar en formato de 24 horas (HH:MM), por ejemplo 14:30.' };
+
+        const HORA24 = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+        for (const [k, et] of [['hora_reporte', 'Hora Reporte'], ['hora_est_arribo', 'Hora Est. Arribo'], ['arribo', 'Arribo'], ['llegada', 'Llegada'],
+            ['inicio_cargue', 'Inicio Cargue'], ['fin_cargue', 'Fin Cargue'], ['salida', 'Salida']]) {
+            if (T(P[k]) !== '' && !HORA24.test(T(P[k]))) return { render: true, error_info: 'La hora «' + et + '» debe estar en formato de 24 horas (HH:MM), por ejemplo 14:30.' };
+        }
 
         const datos = { Descripcion: T(P.descripcion) };
         [['Eje', cat.eje || ''], ['Tipo', cat.tipo_cls || ''], ['Subtipo', cat.subtipo || ''], ['Nombre', tipo.split('_').join(' ')]].forEach(([k, v]) => {
@@ -1001,6 +1192,7 @@
         }
         (cat.info_necesaria || []).forEach(inf => {
             const nom = T(inf.nombre);
+            if (nom === 'Despacho') { if (T(P.fecha_despacho) === '') faltantes.push('Fecha de despacho'); return; }   // viaja en fecha_despacho / hora_despacho, no en datos
             if (nom !== '' && empty_(datos[nom])) faltantes.push(nom);
         });
         (cat.campos || []).forEach(c => {   // campos del formulario: solo bloquean los marcados como obligatorios
@@ -1038,6 +1230,13 @@
             return '';
         }).filter(x => x !== '' && x !== '0'));
 
+        // Empresa/sede a la que va dirigida (de «Dirigido a»): sirve para filtrar el tablero de esa sede
+        let destino = null;
+        try {
+            const dd = JSON.parse(T(P.destino_json ?? ''));
+            if (dd && typeof dd === 'object' && T(dd.organizacion) !== '') destino = { tipo_actor: T(dd.tipo_actor).slice(0, 30), organizacion: T(dd.organizacion).slice(0, 100), sede: T(dd.sede).slice(0, 10) };
+        } catch (e) { destino = null; }
+
         const tips_cat = novedad_tipologias(cat);
         const tip_elegida = T(P.tipologia);
         const nueva = {
@@ -1074,6 +1273,7 @@
             fecha_resolucion: null,
         };
 
+        if (destino) nueva.destino = destino;
         if (storage_guardar_novedad(nueva) === false) return { render: true, error_info: 'No se pudo guardar la novedad en este navegador (almacenamiento lleno o bloqueado). No se creó.' };
         if (adjuntos_pares.length) be_subir_adjuntos(nuevo_id, adjuntos_pares);   // después de guardar: Storage exige que la novedad exista
         // Siempre notificar — storage_notificar_respondentes agrega admin/torre aunque usuarios_resp esté vacío
@@ -1083,7 +1283,7 @@
 
     NA.pages = NA.pages || {};   // este script carga antes que app.js
     NA.pages['nueva_novedad'] = {
-        title: 'Registrar Novedad o Evento de Riesgo',
+        title: 'Registrar Novedad',
         css: ['formulario.css', 'nueva_novedad.css'],
         render, mount, post,
     };

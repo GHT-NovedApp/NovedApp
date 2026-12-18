@@ -1,7 +1,7 @@
 /* css/formulario.css — NovedApp · GHT brand */
 .form-group { margin-bottom:1.25rem; display:flex; flex-direction:column; }
 .form-group label { font-weight:600; font-size:.875rem; margin-bottom:.4rem; color:var(--text-main); }
-.form-group label .req { color:#c0392b; margin-left:2px; }
+.form-group label .req { color:var(--danger); margin-left:2px; }
 .form-control {
   padding:.6rem .75rem; border:1.5px solid var(--border-color); border-radius:5px;
   font-size:.95rem; color:var(--text-main); background:#fff;
@@ -63,7 +63,7 @@
 #respondentes-lista { background:#eef6ef; border:1px solid var(--secondary-color); border-radius:6px; padding:.85rem 1rem; }
 
 /* Causal selector */
-#select-causal-container { margin-top:1rem; }
+#select-causal-container { margin-top:0; }   /* en la fila Causa | Descripción debe alinear con la descripción */
 
 /* Form actions */
 .form-actions {
@@ -77,6 +77,7 @@
 @media (max-width: 700px) {
   .nn-header-bar { flex-wrap:wrap; gap:.6rem 1rem; }
   .nn-header-bar .hb-sep { display:none; }
+  .nn-header-der { margin-left:0; flex-wrap:wrap; gap:.6rem 1rem; }
   .nn-header-field { flex-shrink:1; flex-wrap:wrap; }
   .cascade-grid, .dest-grid { grid-template-columns:1fr !important; }
   [style*="grid-template-columns"] { grid-template-columns:1fr !important; }

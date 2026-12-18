@@ -90,10 +90,10 @@
             ESTADO.usuarios = { borrador };
 
             const usuarios = usuarios_todos();
+            const siglas_org = organizaciones_siglas_por_nombre();   // para mostrar «SIGLA - Organización»
             const tipos_actor = organizaciones_tipos_actor();
             const cargos = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.rol_organizacional).filter(Boolean)));
 
-            const organizaciones_u = sort_natural_ci(array_unique(Object.values(usuarios).map(u => u.organizacion).filter(Boolean)));
             // Cuentas de ERC: datos de contacto bajo el usuario (los conductores se muestran en su propia sección)
             const info_erc = u => {
                 const partes = [u.cedula ? 'CC ' + u.cedula : '', u.telefono || ''].filter(Boolean);
@@ -118,13 +118,13 @@
                 const es_yo = k === yo.usuario;
                 const puedo_tocar = soy_admin || !['administrador', 'torre_control'].includes(u.perfil);
                 const buscable = mb_strtolower(u.nombre + ' ' + k + ' ' + u.rol_organizacional + ' ' + u.organizacion + ' ' + u.tipo_actor);
-                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-grupo="' + (u.tipo_actor === 'CONDUCTOR' ? 'conductor' : 'usuario') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
+                filas += '<tr class="' + (activo ? '' : 'pz-row--inactivo') + '" data-grupo="' + (u.tipo_actor === 'CONDUCTOR' ? 'conductor' : 'usuario') + '" data-buscar="' + h(buscable) + '" data-perfil="' + h(u.perfil) + '" data-tipo="' + h(u.tipo_actor || '') + '" data-org="' + h(u.organizacion || '') + '" data-cargo="' + h(u.rol_organizacional || '') + '" data-activo="' + (activo ? 1 : 0) + '">' +
                     '<td><span class="pz-name">' + h(u.nombre) + (es_yo ? ' <span class="pz-you">tú</span>' : '') + '</span>' +
                     '<code class="pz-user">' + h(k) + '</code>' + info_erc(u) + '</td>' +
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
-                    '<td><span class="pz-org">' + h(u.organizacion || '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span>' + sedes_u(u) + '</td>' +
+                    '<td><span class="pz-org">' + h(u.organizacion ? org_etiqueta(u.organizacion, u.sigla || siglas_org[u.organizacion]) : '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span>' + sedes_u(u) + '</td>' +
                     '<td>' + badge_permiso(u.perfil) +
-                    (u.perfil === 'torre_control' && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
+                    (perfil_admite_cuenta(u.perfil) && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
                     '<td><span class="pz-badge pz-estado ' + (activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></td><td>';
                 if (puedo_tocar) {
                     filas += '<div class="pz-actions">' +
@@ -145,7 +145,11 @@
             });
 
             const optsPermiso = Object.keys(PERMISOS_SISTEMA).map(k => '<option value="' + k + '">' + h(PERMISOS_SISTEMA[k].label) + '</option>').join('');
-            const optsActor = tipos_actor.map(t => '<option value="' + h(t) + '">' + h(t) + '</option>').join('');
+            // «Tipo de actor»: primero los de erc_empresas (data/erc_actores.local.js, generado desde Turso); se conservan los que ya usa la app
+            // (CONDUCTOR, TDC…) para no dejar sin tipo a los usuarios existentes. Sin ese archivo, solo los de la app.
+            const ERC_ACT = (typeof NA_ERC_ACTORES !== 'undefined' && NA_ERC_ACTORES && NA_ERC_ACTORES.actores) ? NA_ERC_ACTORES : null;
+            const tipos_lista = ERC_ACT ? array_unique(ERC_ACT.tipos.map(t => t.codigo).concat(tipos_actor)) : tipos_actor;
+            const optsActor = tipos_lista.map(t => '<option value="' + h(t) + '">' + h(t) + '</option>').join('');
             const optsCargos = cargos.map(c => '<option value="' + h(c) + '">').join('');
             const cardsPerm = Object.keys(PERMISOS_SISTEMA).map(k =>
                 '<label class="pz-perm-card"><input type="radio" name="perfil" value="' + k + '" required>' +
@@ -157,10 +161,10 @@
                 '<button type="button" role="tab" class="pz-grupo" id="pz-g-conductor" data-grupo="conductor" aria-selected="false">Conductores <span class="pz-grupo__n">' + n_conductores + '</span></button></div>' +
                 '<div class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
                 '<input type="search" id="pz-buscar" aria-label="Buscar usuarios" placeholder="Buscar por nombre, usuario, cargo u organización…"></div>' +
+                '<select id="pz-f-tipo" aria-label="Filtrar por tipo de actor"><option value="">Todos los tipos de actor</option></select>' +
+                '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option></select>' +
                 '<select id="pz-f-permiso" aria-label="Filtrar por permisos del sistema"><option value="">Todos los permisos</option>' + optsPermiso + '</select>' +
-                '<select id="pz-f-org" aria-label="Filtrar por organización"><option value="">Todas las organizaciones</option>' +
-                organizaciones_u.map(o => '<option value="' + h(o) + '">' + h(o) + '</option>').join('') + '</select>' +
-                '<select id="pz-f-cargo" aria-label="Filtrar por rol dentro de la organización" disabled><option value="">Rol: elige una organización</option></select>' +
+                '<select id="pz-f-cargo" aria-label="Filtrar por rol en la empresa" disabled><option value="">Rol: elige un tipo u organización</option></select>' +
                 '<select id="pz-f-estado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="1">Activos</option><option value="0">Inactivos</option></select>' +
                 '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nuevo usuario</button></div>' +
                 '<p class="pz-count" id="pz-count" aria-live="polite"></p>' +
@@ -189,7 +193,10 @@
                 '<datalist id="lista-cargos">' + optsCargos + '</datalist></div>' +
                 '<div class="pz-field"><label for="u-actor">Tipo de actor <span class="req">*</span></label>' +
                 '<select id="u-actor" name="tipo_actor" required><option value="">Seleccione…</option>' + optsActor + '</select></div>' +
-                '<div class="pz-field"><label for="u-org">Organización / Finca <span class="req">*</span></label>' +
+                '<div class="pz-field" id="u-sigla-wrap"' + (ERC_ACT ? '' : ' hidden') + '><label for="u-sigla">Actor <span class="pz-opt">(opcional)</span></label>' +
+                '<select id="u-sigla" name="sigla" disabled><option value="">Primero elige el tipo de actor</option></select>' +
+                '<small class="pz-help">Sigla de la empresa en ERC.</small></div>' +
+                '<div class="pz-field pz-field--full"><label for="u-org">Organización / Finca <span class="req">*</span></label>' +
                 '<select id="u-org" name="organizacion" required disabled><option value="">Primero elige el tipo de actor</option></select>' +
                 '<small class="pz-help"><a href="' + R('admin_organizaciones') + '">¿No aparece? Créala en Fincas y Organizaciones</a></small></div>' +
                 '</div></fieldset>' +
@@ -202,7 +209,7 @@
                 '<fieldset class="pz-group" id="u-permisos-group"><legend>Permisos del sistema</legend>' +
                 '<p class="pz-group__hint" id="u-permisos-hint">Qué puede hacer la persona dentro de la aplicación.</p>' +
                 '<div class="pz-perms">' + cardsPerm + '</div>' +
-                '<label class="pz-check" id="u-param-wrap" hidden><input type="checkbox" name="puede_parametrizar" value="1" id="u-param"> Permitir que esta cuenta de Torre de Control parametrice (usuarios, organizaciones y catálogos)</label>' +
+                '<label class="pz-check" id="u-param-wrap" hidden><input type="checkbox" name="puede_parametrizar" value="1" id="u-param"> Permitir que esta cuenta parametrice (usuarios, organizaciones y catálogos), si su permiso está en «Según cuenta»</label>' +
                 '</fieldset></div>' +
                 '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
                 '<button type="submit" class="btn btn--primary btn--sm" id="u-guardar">Guardar</button></footer></form></dialog>' +
@@ -218,13 +225,14 @@
         },
 
         mount() {
+            const ERC_ACT = (typeof NA_ERC_ACTORES !== 'undefined' && NA_ERC_ACTORES && NA_ERC_ACTORES.actores) ? NA_ERC_ACTORES : null;   // render() y mount() son ámbitos distintos
             const usuarios = usuarios_todos();
             const bloqueados = usuarios_con_historial(Object.keys(usuarios));
             const USUARIOS = {};
             Object.keys(usuarios).forEach(k => {
                 const u = usuarios[k];
                 USUARIOS[k] = {
-                    nombre: u.nombre, correo: u.correo || '', cedula: u.cedula || '', cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil,
+                    nombre: u.nombre, correo: u.correo || '', cedula: u.cedula || '', cargo: u.rol_organizacional, tipo_actor: u.tipo_actor, organizacion: u.organizacion, perfil: u.perfil, sigla: u.actor_sigla || u.sigla || '',
                     sedes: Array.isArray(u.sedes) ? u.sedes : [], param: !empty_(u.puede_parametrizar), usuario_fijo: bloqueados.includes(k), privilegiado: ['administrador', 'torre_control'].includes(u.perfil),
                 };
             });
@@ -248,8 +256,26 @@
                 if (seleccionada && nombres.indexOf(seleccionada) === -1) lista.unshift({ nombre: seleccionada, ubicacion: '', actual: true });
                 lista.forEach(o => {
                     const op = document.createElement('option'); op.value = o.nombre;
-                    op.textContent = o.nombre + (o.ubicacion ? ' · ' + o.ubicacion : '') + (o.actual ? ' (actual)' : '');
+                    op.textContent = org_etiqueta(o.nombre, o.sigla) + (o.ubicacion ? ' · ' + o.ubicacion : '') + (o.actual ? ' (actual)' : '');
                     if (o.nombre === seleccionada) op.selected = true;
+                    sel.appendChild(op);
+                });
+            }
+            // «Actor»: siglas de erc_empresas del tipo elegido (solo si existe data/erc_actores.local.js)
+            function cargarActores(tipo, seleccionada) {
+                const sel = $('u-sigla'); if (!sel || !ERC_ACT) return;
+                const lista = (ERC_ACT.actores[tipo] || []).slice();
+                sel.innerHTML = '';
+                if (!tipo) { sel.disabled = true; sel.innerHTML = '<option value="">Primero elige el tipo de actor</option>'; return; }
+                const hayActual = seleccionada && !lista.some(x => x.sigla === seleccionada);
+                if (!lista.length && !hayActual) { sel.disabled = true; sel.innerHTML = '<option value="">Sin actores en ERC para este tipo</option>'; return; }
+                sel.disabled = false;
+                const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Sin actor'; sel.appendChild(o0);
+                if (hayActual) lista.unshift({ sigla: seleccionada, razon: '', actual: true });
+                lista.forEach(x => {
+                    const op = document.createElement('option'); op.value = x.sigla;
+                    op.textContent = x.sigla + (x.razon ? ' · ' + x.razon : '') + (x.actual ? ' (actual)' : '');
+                    if (x.sigla === seleccionada) op.selected = true;
                     sel.appendChild(op);
                 });
             }
@@ -278,12 +304,12 @@
             }
             $('u-sedes-todas').addEventListener('click', () => { document.querySelectorAll('#u-sedes input').forEach(i => { i.checked = true; }); contarSedes(); });
             $('u-sedes-ninguna').addEventListener('click', () => { document.querySelectorAll('#u-sedes input').forEach(i => { i.checked = false; }); contarSedes(); });
-            $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); pintarSedes(this.value, '', []); });
+            $('u-actor').addEventListener('change', function () { cargarOrgs(this.value, ''); cargarActores(this.value, ''); pintarSedes(this.value, '', []); });
             $('u-org').addEventListener('change', function () { pintarSedes($('u-actor').value, this.value, []); });
 
             function actualizarParam() {
-                const tc = document.querySelector('input[name="perfil"][value="torre_control"]');
-                $('u-param-wrap').hidden = !(SOY_ADMIN && tc && tc.checked);
+                const sel = document.querySelector('input[name="perfil"]:checked');
+                $('u-param-wrap').hidden = !(SOY_ADMIN && sel && perfil_admite_cuenta(sel.value));
             }
             document.querySelectorAll('input[name="perfil"]').forEach(r => r.addEventListener('change', actualizarParam));
 
@@ -304,6 +330,7 @@
                 $('u-actor').value = actor;
                 const orgSel = b.organizacion !== undefined ? b.organizacion : (u ? u.organizacion : '');
                 cargarOrgs(actor, orgSel);
+                cargarActores(actor, b.sigla !== undefined ? b.sigla : (u ? u.sigla : ''));
                 const lSed = (b.sedes_form !== undefined || b.sedes !== undefined) ? (Array.isArray(b.sedes) ? b.sedes : (b.sedes && typeof b.sedes === 'object' ? Object.values(b.sedes) : (b.sedes ? [b.sedes] : []))) : (u ? u.sedes : []);
                 pintarSedes(actor, orgSel, lSed);
                 const perfil = b.perfil !== undefined ? b.perfil : (u ? u.perfil : '');
@@ -317,7 +344,7 @@
             $('pz-btn-nuevo').addEventListener('click', () => {
                 abrirUsuario(null);
                 if (document.getElementById('pz-g-conductor').getAttribute('aria-selected') === 'true') {   // sección Conductores: ya viene como conductor y con permiso de reportante
-                    $('u-actor').value = 'CONDUCTOR'; cargarOrgs('CONDUCTOR', '');
+                    $('u-actor').value = 'CONDUCTOR'; cargarOrgs('CONDUCTOR', ''); cargarActores('CONDUCTOR', '');
                     document.querySelectorAll('input[name="perfil"]').forEach(r => { r.checked = (r.value === 'reportante'); });
                     actualizarParam();
                 }
@@ -339,11 +366,11 @@
             const filas = Array.prototype.slice.call(document.querySelectorAll('#pz-tabla tbody tr'));
             let grupo = 'usuario';   // sección activa: «usuario» (todas las cuentas salvo conductores) o «conductor»
             function filtrar() {
-                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value;
+                const q = $('pz-buscar').value.trim().toLowerCase(), p = $('pz-f-permiso').value, e = $('pz-f-estado').value, o = $('pz-f-org').value, c = $('pz-f-cargo').value, t = $('pz-f-tipo').value;
                 let n = 0, total = 0;
                 filas.forEach(tr => {
                     const delGrupo = tr.dataset.grupo === grupo; if (delGrupo) total++;
-                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!o || tr.dataset.org === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
+                    const ok = delGrupo && (!q || tr.dataset.buscar.indexOf(q) !== -1) && (!p || tr.dataset.perfil === p) && (e === '' || tr.dataset.activo === e) && (!t || tr.dataset.tipo === t) && (!o || claveOrg(tr) === o) && (!c || (c === '\u0000sin' ? tr.dataset.cargo === '' : tr.dataset.cargo === c));
                     tr.hidden = !ok; if (ok) n++;
                 });
                 $('pz-count').textContent = n + ' de ' + total + (grupo === 'conductor' ? ' conductores' : ' usuarios');
@@ -354,21 +381,49 @@
                 document.querySelectorAll('.pz-grupo').forEach(b => b.setAttribute('aria-selected', b.dataset.grupo === g ? 'true' : 'false'));
                 $('pz-btn-nuevo').textContent = g === 'conductor' ? '+ Nuevo conductor' : '+ Nuevo usuario';
                 $('pz-tabla').querySelector('caption').textContent = g === 'conductor' ? 'Conductores del sistema' : 'Usuarios del sistema';
-                filtrar();
+                poblarFiltros(); actualizarRoles(); filtrar();
             }
             document.querySelectorAll('.pz-grupo').forEach(b => b.addEventListener('click', () => cambiarGrupo(b.dataset.grupo)));
-            // El filtro de rol es un subfiltro de la organización: solo ofrece los roles de los usuarios de la organización elegida
+            // Filtros en cascada: Tipo de actor -> Organización (solo las de ese tipo) -> Rol (solo los de lo elegido).
+            // Las opciones salen de las filas de la sección activa (Usuarios o Conductores), con su cantidad, así ninguna da 0 resultados.
+            const claveOrg = tr => (tr.dataset.tipo || '') + '|' + (tr.dataset.org || '');   // valor del filtro de organización
+            function poblarFiltros() {
+                const selT = $('pz-f-tipo'), selO = $('pz-f-org'), tPrev = selT.value, oPrev = selO.value;
+                const delGrupo = filas.filter(tr => tr.dataset.grupo === grupo);
+                const contar = (trs, clave) => { const m = new Map(); trs.forEach(tr => { const k = tr.dataset[clave]; if (k) m.set(k, (m.get(k) || 0) + 1); }); return m; };
+                const tipos = contar(delGrupo, 'tipo');
+                selT.innerHTML = '<option value="">Todos los tipos de actor</option>' +
+                    Array.from(tipos.keys()).sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })).map(k => '<option value="' + h(k) + '">' + h(k) + ' (' + tipos.get(k) + ')</option>').join('');
+                selT.value = tipos.has(tPrev) ? tPrev : '';
+                const t = selT.value;
+                // La opción se identifica por tipo + nombre: dos organizaciones homónimas de distinto tipo no se mezclan
+                const orgs = new Map();
+                delGrupo.filter(tr => !t || tr.dataset.tipo === t).forEach(tr => {
+                    if (!tr.dataset.org) return;
+                    const k = claveOrg(tr), m = orgs.get(k);
+                    if (m) m.n++; else orgs.set(k, { n: 1, nombre: tr.dataset.org, tipo: tr.dataset.tipo });
+                });
+                const prov = x => /\(por asignar\)$/i.test(x) ? 1 : 0;   // las provisionales van al final
+                const orden = (a, b) => prov(orgs.get(a).nombre) - prov(orgs.get(b).nombre) || orgs.get(a).nombre.localeCompare(orgs.get(b).nombre, 'es', { numeric: true, sensitivity: 'base' }) || orgs.get(a).tipo.localeCompare(orgs.get(b).tipo, 'es');
+                selO.innerHTML = '<option value="">' + (t ? 'Todas las organizaciones de ' + h(t) : 'Todas las organizaciones') + '</option>' +
+                    Array.from(orgs.keys()).sort(orden)
+                        .map(k => { const m = orgs.get(k); return '<option value="' + h(k) + '">' + h(m.nombre) + (t ? '' : ' · ' + h(m.tipo)) + ' (' + m.n + ')</option>'; }).join('');
+                selO.value = orgs.has(oPrev) ? oPrev : '';
+            }
+            // El filtro de rol es un subfiltro: ofrece los roles de los usuarios del tipo y la organización elegidos
             function actualizarRoles() {
-                const org = $('pz-f-org').value, sel = $('pz-f-cargo'), previo = sel.value;
-                if (!org) { sel.innerHTML = '<option value="">Rol: elige una organización</option>'; sel.disabled = true; return; }
-                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.org === org).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
-                sel.innerHTML = '<option value="">Todos los roles de esta organización</option>' +
+                const org = $('pz-f-org').value, tipo = $('pz-f-tipo').value, sel = $('pz-f-cargo'), previo = sel.value;
+                if (!org && !tipo) { sel.innerHTML = '<option value="">Rol: elige un tipo u organización</option>'; sel.disabled = true; return; }
+                const roles = Array.from(new Set(filas.filter(tr => tr.dataset.grupo === grupo && (!tipo || tr.dataset.tipo === tipo) && (!org || claveOrg(tr) === org)).map(tr => tr.dataset.cargo))).sort((a, b) => a.localeCompare(b, 'es'));
+                sel.innerHTML = '<option value="">' + (org ? 'Todos los roles de esta organización' : 'Todos los roles de ' + h(tipo)) + '</option>' +
                     roles.map(r => '<option value="' + (r === '' ? '\u0000sin' : h(r)) + '">' + (r === '' ? 'Sin definir' : h(r)) + '</option>').join('');
                 sel.disabled = false;
                 sel.value = roles.map(r => r === '' ? '\u0000sin' : r).includes(previo) ? previo : '';
             }
+            $('pz-f-tipo').addEventListener('input', () => { poblarFiltros(); actualizarRoles(); filtrar(); });   // el tipo reduce la lista de organizaciones
             $('pz-f-org').addEventListener('input', actualizarRoles);
             ['pz-buscar', 'pz-f-permiso', 'pz-f-org', 'pz-f-cargo', 'pz-f-estado'].forEach(id => $(id).addEventListener('input', filtrar));
+            poblarFiltros();
             filtrar();
         },
     };
@@ -455,10 +510,10 @@
                         const fuera = !soy_admin && NIVELES[nv] > mi_rango;
                         col2 += '<option value="' + nv + '" ' + (v === nv ? 'selected' : '') + ' ' + (fuera && v !== nv ? 'disabled' : '') + '>' + nl + '</option>';
                     });
-                    if (perfil === 'torre_control') col2 += '<option value="cuenta" ' + (v === 'cuenta' ? 'selected' : '') + '>Según cuenta</option>';
+                    if (perfil_admite_cuenta(perfil)) col2 += '<option value="cuenta" ' + (v === 'cuenta' ? 'selected' : '') + '>Según cuenta</option>';
                     col2 += '</select></div>';
                 });
-                if (perfil === 'torre_control') col2 += '<p class="pz-nota">«Según cuenta» usa la marca «puede parametrizar» de cada usuario.</p>';
+                if (perfil_admite_cuenta(perfil)) col2 += '<p class="pz-nota">«Según cuenta» usa la marca «puede parametrizar» de cada usuario.</p>';
                 if (perfil === 'administrador') col2 += '<p class="pz-nota">Usuarios y Permisos con edición no se pueden quitar al administrador.</p>';
 
                 lista += '<details class="pz-perm" name="permiso" ' + (abrir === perfil ? 'open' : '') + '>' +
@@ -503,6 +558,9 @@
                 if (!ok) borrador_poner('form_organizaciones', sin_claves(d, ['csrf', 'volver']));
             } else if (accion === 'estado' && id !== null) {
                 [ok, texto] = organizaciones_cambiar_estado(id);
+                flash_poner('organizaciones', ok, texto);
+            } else if (accion === 'completar_erc') {
+                [ok, texto] = erc_actores_aplicar();
                 flash_poner('organizaciones', ok, texto);
             }
             return { redirect: volver };
@@ -552,7 +610,7 @@
                     const n_usr = usuarios_por_org[o.tipo_actor + '|' + o.nombre] || 0;
                     filas += '<tr class="' + (o.activo ? '' : 'pz-row--inactivo') + '">' +
                         '<td><span class="pz-badge pz-actor-chip">' + h(o.tipo_actor) + '</span></td>' +
-                        '<td><span class="pz-name">' + h(o.nombre) + '</span>' + (o.sigla ? ' <span class="pz-sigla">' + h(o.sigla) + '</span>' : '') + '</td>' +
+                        '<td><span class="pz-name">' + h(org_etiqueta(o.nombre, o.sigla)) + '</span></td>' +
                         '<td class="pz-muted">' + h(o.ubicacion || '—') + '</td>' +
                         '<td>' + ((o.sedes || []).length ? '<span class="pz-sedes-n" title="' + h((o.sedes || []).map(x => x.codigo + ' · ' + x.nombre).join('\n')) + '">' + (o.sedes || []).filter(x => x.activa !== false).length + ' sede(s)</span>' : '<span class="pz-muted">—</span>') + '</td>' +
                         '<td class="pz-muted">' + n_usr + '</td>' +
@@ -574,7 +632,40 @@
             }
 
             const optsTipo = tipos.map(t => '<option value="' + h(t) + '" ' + (f_tipo === t ? 'selected' : '') + '>' + h(t) + '</option>').join('');
-            const datalist = tipos.map(t => '<option value="' + h(t) + '">').join('');
+            // Tipos de actor para crear organizaciones: los de erc_empresas más los que ya existen
+            const ERC_ACT = (typeof NA_ERC_ACTORES !== 'undefined' && NA_ERC_ACTORES && NA_ERC_ACTORES.actores) ? NA_ERC_ACTORES : null;
+            const tipos_form = ERC_ACT ? array_unique(ERC_ACT.tipos.map(t => t.codigo).concat(tipos)) : tipos;
+            const datalist = tipos_form.map(t => '<option value="' + h(t) + '">').join('');
+
+            // «Completar desde ERC»: solo en modo local y si existe el archivo generado desde Turso
+            const plan_erc = (ERC_ACT && !(typeof be_activo === 'function' && be_activo())) ? erc_actores_plan() : null;
+            const pendientes_erc = plan_erc ? plan_erc.organizaciones.length + plan_erc.crear.length : 0;
+            const n_sedes_erc = plan_erc ? plan_erc.organizaciones.reduce((n, p) => n + p.sedes.length, 0) + plan_erc.crear.reduce((n, c) => n + c.sedes.length, 0) : 0;
+            const n_renombres_erc = plan_erc ? plan_erc.organizaciones.filter(p => p.renombrar).length : 0;
+            const muestra = (lista, fn) => lista.slice(0, 5).map(fn).join('') + (lista.length > 5 ? '<li class="pz-muted">… y ' + (lista.length - 5) + ' más</li>' : '');
+            const dlg_erc = !plan_erc ? '' :
+                '<dialog class="pz-dialog" id="dlg-erc" aria-labelledby="dlg-erc-titulo"><form method="post">' +
+                '<input type="hidden" name="accion" value="completar_erc"><input type="hidden" name="volver" value="' + h(volver_actual) + '">' +
+                '<header class="pz-dialog__head"><h2 id="dlg-erc-titulo">Completar desde ERC</h2><button type="button" class="pz-x" data-cerrar aria-label="Cerrar">&times;</button></header>' +
+                '<div class="pz-dialog__body">' +
+                (pendientes_erc === 0 ? '<p class="pz-group__hint">No hay nada por completar: las ' + plan_erc.ya_definidas + ' siglas de ERC con organización ya están definidas.</p>' :
+                    '<p class="pz-group__hint">Las empresas de <strong>erc_empresas</strong> se agrupan por nombre. Las que dicen «SEDE» se agregan como sede de su empresa, no como organización nueva. Si la empresa ya existe, se completa con el nombre y la sigla de ERC.</p>' +
+                    '<ul class="pz-erc-resumen">' +
+                    '<li><strong>' + plan_erc.organizaciones.length + '</strong> organización(es) existente(s) se completan' + (n_renombres_erc ? ' (' + n_renombres_erc + ' toman el nombre de ERC)' : '') + '</li>' +
+                    '<li><strong>' + plan_erc.crear.length + '</strong> organización(es) nueva(s) se crean</li>' +
+                    '<li><strong>' + n_sedes_erc + '</strong> sede(s) se agregan a su organización</li>' +
+                    '<li><strong>' + plan_erc.ya_definidas + '</strong> sigla(s) ya estaban definidas</li>' +
+                    (plan_erc.omitidas.length ? '<li><strong>' + plan_erc.omitidas.length + '</strong> sigla(s) se omiten</li>' : '') + '</ul>' +
+                    (plan_erc.organizaciones.length ? '<p class="pz-erc-titulo">Organizaciones existentes que se completan</p><ul class="pz-erc-lista">' + muestra(plan_erc.organizaciones, p =>
+                        '<li>' + (p.sigla ? '<span class="pz-sigla">' + h(p.sigla) + '</span> ' : '') + h(p.nombre) + (p.renombrar ? ' → <strong>' + h(p.renombrar) + '</strong>' : '') +
+                        ' <span class="pz-muted">· ' + h(p.tipo) + (p.sedes.length ? ' · +' + p.sedes.length + ' sede(s): ' + h(p.sedes.map(s => s.codigo).join(', ')) : '') + '</span></li>') + '</ul>' : '') +
+                    (plan_erc.crear.length ? '<p class="pz-erc-titulo">Organizaciones nuevas</p><ul class="pz-erc-lista">' + muestra(plan_erc.crear, c =>
+                        '<li>' + (c.sigla ? '<span class="pz-sigla">' + h(c.sigla) + '</span> ' : '') + h(c.nombre) +
+                        ' <span class="pz-muted">· ' + h(c.tipo) + (c.sedes.length ? ' · ' + c.sedes.length + ' sede(s): ' + h(c.sedes.map(s => s.codigo).join(', ')) : '') + '</span></li>') + '</ul>' : '') +
+                    (plan_erc.omitidas.length ? '<p class="pz-erc-titulo">Se omiten</p><ul class="pz-erc-lista">' + muestra(plan_erc.omitidas, o => '<li><span class="pz-sigla">' + h(o.sigla) + '</span> ' + h(o.razon) + ' <span class="pz-muted">· ' + h(o.motivo) + '</span></li>') + '</ul>' : '') +
+                    '<p class="pz-group__hint">Los cambios quedan guardados en este navegador. Se puede repetir cuando cambie erc_empresas.</p>') +
+                '</div><footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
+                (pendientes_erc ? '<button type="submit" class="btn btn--primary btn--sm">Aplicar cambios</button>' : '') + '</footer></form></dialog>';
 
             return '<div class="card">' + parametrizacion_tabs('organizaciones') + flash_mostrar(flash) +
                 '<form method="get" data-route="admin_organizaciones" class="pz-toolbar"><div class="pz-search">' + SVG_LUPA +
@@ -589,7 +680,9 @@
                 '<option value="1" ' + (f_estado === '1' ? 'selected' : '') + '>Activas</option><option value="0" ' + (f_estado === '0' ? 'selected' : '') + '>Inactivas</option></select>' +
                 '<button type="submit" class="btn btn--secondary btn--sm">Filtrar</button>' +
                 (f_q !== '' || f_tipo !== '' || f_estado !== '' || f_orgs.length ? '<a href="' + R('admin_organizaciones') + '" class="btn btn--outline btn--sm">Limpiar</a>' : '') +
-                '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nueva organización</button></form>' +
+                '<div class="pz-toolbar__acciones">' +
+                (plan_erc ? '<button type="button" class="btn btn--outline btn--sm pz-erc-btn" id="pz-btn-erc" aria-haspopup="dialog">Completar desde ERC' + (pendientes_erc ? ' <span class="pz-erc-n" aria-label="' + pendientes_erc + ' pendientes">' + pendientes_erc + '</span>' : '') + '</button>' : '') +
+                '<button type="button" class="btn btn--primary btn--sm pz-nuevo" id="pz-btn-nuevo">+ Nueva organización</button></div></form>' +
                 '<p class="pz-count">' + total + ' de ' + todas.length + ' organizaciones</p>' +
                 '<div class="table-wrap">' + tabla + '</div></div>' +
 
@@ -601,14 +694,14 @@
                 '<input type="text" id="o-tipo" name="tipo_actor" list="lista-tipos" maxlength="30" required placeholder="EAI, CEDI, AdC…"><datalist id="lista-tipos">' + datalist + '</datalist></div>' +
                 '<div class="pz-field"><label for="o-nombre">Nombre de la finca u organización <span class="req">*</span></label><input type="text" id="o-nombre" name="nombre" maxlength="100" required></div>' +
                 '<div class="pz-field"><label for="o-ubi">Ubicación <span class="pz-opt">(opcional)</span></label><input type="text" id="o-ubi" name="ubicacion" maxlength="60" placeholder="Bogotá, Medellín, Quito…"></div>' +
-                '<div class="pz-field"><label for="o-sigla">Sigla de la empresa <span class="pz-opt">(opcional)</span></label><input type="text" id="o-sigla" name="sigla" maxlength="10" placeholder="MG, PL, FF…" style="text-transform:uppercase">' +
+                '<div class="pz-field"><label for="o-sigla">Sigla de la empresa <span class="pz-opt">(opcional)</span></label><input type="text" id="o-sigla" name="sigla" maxlength="10" list="lista-siglas" placeholder="MG, PL, FF…" style="text-transform:uppercase"><datalist id="lista-siglas"></datalist>' +
                 '<small class="pz-help">Es el prefijo con el que se identifican sus usuarios al iniciar sesión.</small></div>' +
                 '<fieldset class="pz-group pz-sedes-box"><legend>Sedes</legend><input type="hidden" name="sedes_form" value="1">' +
                 '<p class="pz-group__hint">Una organización puede tener varias sedes. A cada usuario se le asignan una o varias (o todas) y con ellas elige de cuál sede es una novedad.</p>' +
                 '<div id="o-sedes" class="pz-sedes-lista"></div><button type="button" class="btn btn--outline btn--sm" id="o-sede-add">+ Agregar sede</button></fieldset>' +
                 '<p class="pz-group__hint" id="o-aviso" hidden>Si cambias el nombre, se actualiza también en los usuarios que pertenecen a esta organización.</p></div>' +
                 '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
-                '<button type="submit" class="btn btn--primary btn--sm" id="o-guardar">Guardar</button></footer></form></dialog>';
+                '<button type="submit" class="btn btn--primary btn--sm" id="o-guardar">Guardar</button></footer></form></dialog>' + dlg_erc;
         },
 
         mount() {
@@ -644,8 +737,16 @@
                 document.querySelectorAll('#f-org-lista .pz-multi__op').forEach(l => { l.hidden = q !== '' && l.textContent.toLowerCase().indexOf(q) === -1; });
             });
             $('f-org-ninguna').addEventListener('click', () => { document.querySelectorAll('#f-org-lista input').forEach(i => { i.checked = false; }); resumen(); });
-            document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(dlg)));
+            document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => cerrar_dialogo(b.closest('dialog'))));
             dlg.addEventListener('click', e => { if (e.target === dlg) cerrar_dialogo(dlg); });
+            // Sigla de la empresa: sugiere las siglas de erc_empresas del tipo de actor escrito (se puede escribir otra)
+            const ACT_ERC = (typeof NA_ERC_ACTORES !== 'undefined' && NA_ERC_ACTORES && NA_ERC_ACTORES.actores) ? NA_ERC_ACTORES.actores : null;
+            function sugerirSiglas() {
+                const dl = $('lista-siglas'); if (!dl || !ACT_ERC) return;
+                const lista = (ACT_ERC[$('o-tipo').value.trim()] || []).filter(x => /^[A-Za-z0-9-]{1,10}$/.test(x.sigla));
+                dl.innerHTML = lista.map(x => '<option value="' + h(x.sigla) + '">' + h(x.razon) + '</option>').join('');
+            }
+            $('o-tipo').addEventListener('input', sugerirSiglas);
             function abrir(id, b) {
                 const o = id ? ORGS[id] : null; b = b || {};
                 $('dlg-org-titulo').textContent = o ? 'Editar organización' : 'Nueva organización';
@@ -655,6 +756,7 @@
                 $('o-nombre').value = b.nombre !== undefined ? b.nombre : (o ? o.nombre : '');
                 $('o-ubi').value = b.ubicacion !== undefined ? b.ubicacion : (o ? (o.ubicacion || '') : '');
                 $('o-sigla').value = b.sigla !== undefined ? b.sigla : (o ? (o.sigla || '') : '');
+                sugerirSiglas();
                 let filasS = (o && o.sedes) ? o.sedes.map(x => ({ codigo: x.codigo, nombre: x.nombre, estado: x.activa === false ? '0' : '1' })) : [];
                 if (b.sede_codigo !== undefined) {
                     const l = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : (v === undefined ? [] : [v]));
@@ -679,6 +781,11 @@
             }
             $('o-sede-add').addEventListener('click', () => { const d = fila_sede({}); d.children[0].focus(); });
             $('pz-btn-nuevo').addEventListener('click', () => abrir(null));
+            const dlgErc = $('dlg-erc');
+            if (dlgErc && $('pz-btn-erc')) {   // «Completar desde ERC»
+                $('pz-btn-erc').addEventListener('click', () => dlgErc.showModal());
+                dlgErc.addEventListener('click', e => { if (e.target === dlgErc) cerrar_dialogo(dlgErc); });
+            }
             document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrir(b.dataset.editar)));
             if (BORRADOR) abrir(BORRADOR.id || null, BORRADOR);
         },

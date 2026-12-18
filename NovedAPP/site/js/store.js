@@ -224,6 +224,9 @@ function usuarios_guardar(inp, original, quien_edita) {
         if (elegidas.some(c => !validas.includes(c))) return [false, 'Una de las sedes elegidas no pertenece a la organización.'];
         sedes = (elegidas.length === 0 || elegidas.length >= validas.length) ? [] : elegidas;
     }
+    // «Actor»: sigla de la empresa en ERC (opcional). Se guarda aparte de `sigla`, que usa el filtro de inicio de sesión de las cuentas de ERC.
+    const actor_sigla = trim(String(inp.sigla ?? '')).replace(/\s+/g, ' ');
+    if (mb_strlen(actor_sigla) > 30) return [false, 'La sigla del actor no puede superar los 30 caracteres.'];
     const cedula = trim(String(inp.cedula ?? '')).replace(/[\s.]/g, '');
     if (cedula !== '' && !/^[0-9A-Za-z-]{5,20}$/.test(cedula)) return [false, 'La cédula debe tener entre 5 y 20 caracteres (solo números, sin puntos ni espacios).'];
 
@@ -237,7 +240,7 @@ function usuarios_guardar(inp, original, quien_edita) {
         if (previo && ['administrador', 'torre_control'].includes(previo.perfil)) return [false, 'Solo un administrador puede editar cuentas de administrador o torre de control.'];
         if (['administrador', 'torre_control'].includes(perfil)) return [false, 'Solo un administrador puede asignar esos permisos del sistema.'];
     }
-    const parametriza = perfil === 'torre_control' && !empty_(inp.puede_parametrizar);
+    const parametriza = perfil_admite_cuenta(perfil) && !empty_(inp.puede_parametrizar);
     if (previo && es_admin) {
         if (previo.perfil === 'administrador' && perfil !== 'administrador' && usuarios_administradores_activos(todos) <= 1 && previo.activo) {
             return [false, 'Debe quedar al menos un administrador activo.'];
@@ -256,11 +259,13 @@ function usuarios_guardar(inp, original, quien_edita) {
             nombre, rol_organizacional: cargo, perfil, tipo_actor: actor, organizacion: org, activo: true,
             puede_parametrizar: parametriza, fecha_creacion: _fechaHoraSeg(),
         };
+        if (actor_sigla !== '') todos[usuario].actor_sigla = actor_sigla;
         return usuarios_escribir(todos) ? [true, `Usuario «${usuario}» creado correctamente.`] : [false, 'No se pudo guardar el cambio en el navegador.'];
     }
     const nuevo = Object.assign({}, previo);
     nuevo.nombre = nombre; nuevo.rol_organizacional = cargo; nuevo.tipo_actor = actor; nuevo.organizacion = org; nuevo.correo = correo;
     if ('cedula' in inp) nuevo.cedula = cedula;
+    if ('sigla' in inp) { if (actor_sigla !== '') nuevo.actor_sigla = actor_sigla; else delete nuevo.actor_sigla; }   // el select va deshabilitado sin tipo de actor: entonces no llega y se conserva
     if (sedes !== null) nuevo.sedes = sedes;
     else if (previo.organizacion !== org || previo.tipo_actor !== actor) nuevo.sedes = [];   // cambió de organización: las sedes anteriores ya no aplican
     if (es_admin) { nuevo.perfil = perfil; nuevo.puede_parametrizar = parametriza; }
@@ -326,7 +331,7 @@ function usuarios_con_historial(nombres) {
 const PERFILES_TODOS = ['administrador', 'torre_control', 'gestor', 'reportante'];
 const CAPACIDADES_GRUPOS = { menu: 'Pestañas del menú', nov: 'Novedades', param: 'Parametrización (por sección)' };
 const CAPACIDADES = {
-    ver_dashboard: { grupo: 'menu', tipo: 'bool', label: 'Ver el tablero (Dashboard / Mis Novedades)', desc: 'Muestra la pestaña del tablero propio de su permiso y permite abrirla.' },
+    ver_dashboard: { grupo: 'menu', tipo: 'bool', label: 'Ver el tablero (Panel de Novedades / Mis Novedades)', desc: 'Muestra la pestaña del tablero propio de su permiso y permite abrirla.' },
     crear_novedades: { grupo: 'menu', tipo: 'bool', label: 'Crear novedades (pestaña «+ Nueva Novedad»)', desc: 'Muestra la pestaña y permite registrar novedades nuevas.' },
     ver_todas: { grupo: 'nov', tipo: 'bool', label: 'Ver todas las novedades', desc: 'Ve y exporta las novedades de todos, no solo las propias o dirigidas a su actor.' },
     reportar_cualquiera: { grupo: 'nov', tipo: 'bool', label: 'Reportar cualquier tipo de novedad', desc: 'Al registrar una novedad ve todos los tipos, sin el filtro por actor reportante.' },
@@ -346,6 +351,8 @@ const PARAM_SECCIONES = {
     usuarios: 'param_usuarios', organizaciones: 'param_organizaciones', permisos: 'param_permisos',
 };
 const NIVELES = { ninguno: 0, ver: 1, editar: 2 };
+/** «Según cuenta» (marca «puede parametrizar» por usuario) está disponible para todos los permisos salvo Administrador, que ya edita todo. */
+function perfil_admite_cuenta(perfil) { return !!perfil && perfil !== 'administrador'; }
 
 /** Valores por defecto = comportamiento original. */
 function permisos_defecto(perfil) {
@@ -376,7 +383,7 @@ function permisos_capacidades(perfil) {
         if (!(clave in guardadas)) return;
         const v = guardadas[clave];
         if (def.tipo === 'bool') res[clave] = !!v;
-        else if (v in NIVELES || (v === 'cuenta' && perfil === 'torre_control')) res[clave] = v;
+        else if (v in NIVELES || (v === 'cuenta' && perfil_admite_cuenta(perfil))) res[clave] = v;
     });
     Object.entries(CAPACIDADES_PROTEGIDAS[perfil] || {}).forEach(([c, v]) => { res[c] = v; });
     return res;
@@ -418,7 +425,7 @@ function permisos_guardar(perfil, entrada, editor) {
         if (def.tipo === 'bool') v = String(entrada[clave] ?? '0') === '1';
         else {
             const raw = String(entrada[clave] ?? 'ninguno');
-            v = raw in NIVELES ? raw : ((raw === 'cuenta' && perfil === 'torre_control') ? 'cuenta' : 'ninguno');
+            v = raw in NIVELES ? raw : ((raw === 'cuenta' && perfil_admite_cuenta(perfil)) ? 'cuenta' : 'ninguno');
         }
         if (clave in (CAPACIDADES_PROTEGIDAS[perfil] || {})) v = CAPACIDADES_PROTEGIDAS[perfil][clave];
         // Nadie concede (ni retira) más de lo que su propio permiso tiene: se conserva el valor actual.
@@ -628,8 +635,19 @@ function organizaciones_tipos_actor() {
 /** Mapa tipo_actor => [organizaciones activas], para el selector dependiente. */
 function organizaciones_por_tipo_activas() {
     const mapa = {};
-    organizaciones_todas().forEach(o => { if (o.activo) (mapa[o.tipo_actor] = mapa[o.tipo_actor] || []).push({ nombre: o.nombre, ubicacion: o.ubicacion, sedes: (o.sedes || []).filter(x => x.activa !== false) }); });
+    organizaciones_todas().forEach(o => { if (o.activo) (mapa[o.tipo_actor] = mapa[o.tipo_actor] || []).push({ nombre: o.nombre, ubicacion: o.ubicacion, sigla: o.sigla || '', sedes: (o.sedes || []).filter(x => x.activa !== false) }); });
     return mapa;
+}
+/** Cómo se ve una organización en pantalla: «SIGLA - Organización» (p. ej. «AFL - Andrés Felipe Lopera Mira»). Sin sigla, solo el nombre. */
+function org_etiqueta(nombre, sigla) {
+    const n = String(nombre || '').trim(), s = String(sigla || '').trim();
+    return s && n ? s + ' - ' + n : n;
+}
+/** Mapa nombre de organización → sigla (la primera que tenga), para mostrar «SIGLA - Organización» a quien no trae sigla propia. */
+function organizaciones_siglas_por_nombre() {
+    const m = {};
+    organizaciones_todas().forEach(o => { if (o.sigla && !(o.nombre in m)) m[o.nombre] = o.sigla; });
+    return m;
 }
 function organizaciones_guardar(inp, id) {
     id = id === undefined ? null : id;
@@ -817,6 +835,297 @@ function sedes_sembrar() {
     organizaciones_escribir(orgs.filter(o => !/\(por asignar\)$/i.test(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
     if (cambios) usuarios_escribir(usuarios);
     try { if (ls) ls.setItem('novedapp.sedes.version', NA_SEDES.version); } catch (e) { /* nada */ }
+}
+
+/**
+ * Ubica a los usuarios de ERC que quedaron en «SIGLA (por asignar)» usando la tabla de empresas de ERC (data/empresas_erc.local.js,
+ * generado de erc_empresas.csv; solo en local). Una vez por versión del archivo y sin borrar nada más del almacén:
+ *   · EAI / AdC: la organización toma el tipo de la empresa en ERC (EAI, EAI_TERCEROS o GHT); si es GHT, el usuario pasa al tipo GHT.
+ *   · OTT y conductores: la organización es la empresa transportadora (los conductores se agrupan bajo ella).
+ * Las organizaciones provisionales que quedan sin usuarios se retiran.
+ */
+function empresas_erc_sembrar() {
+    if (typeof NA_EMPRESAS_ERC === 'undefined' || !NA_EMPRESAS_ERC || !NA_EMPRESAS_ERC.siglas) return;
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.empresas_erc.version') : null; } catch (e) { /* nada */ }
+    if (previa === NA_EMPRESAS_ERC.version) return;
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    const SIN = 'SIN ORGANIZACIÓN DEFINIDA';
+    const provisional = t => /\(por asignar\)$/i.test(String(t || '')) || String(t || '') === SIN;   // «SIN ORGANIZACIÓN DEFINIDA» también se reubica si llega una tabla de empresas nueva
+    const usuarios = usuarios_todos(), orgs = organizaciones_todas(); let cambios = 0;
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (!u.erc || !u.sigla || !provisional(u.organizacion)) return;
+        const e = NA_EMPRESAS_ERC.siglas[String(u.sigla).toUpperCase()]; if (!e) return;
+        let tipo_org;
+        if (u.tipo_actor === 'OTT' || u.tipo_actor === 'CONDUCTOR') { if (e.tipo_org !== 'OTT') return; tipo_org = u.tipo_actor; }
+        else { if (!['EAI', 'EAI_TERCEROS', 'GHT', 'AdC'].includes(e.tipo_org)) return; tipo_org = e.tipo_org; }
+        let o = orgs.find(x => x.tipo_actor === tipo_org && norm(x.nombre) === norm(e.org));
+        if (!o) { o = { id: _maxId(orgs) + 1, tipo_actor: tipo_org, nombre: e.org, ubicacion: '', activo: true }; orgs.push(o); }
+        u.organizacion = o.nombre;
+        if (e.tipo_usuario && u.tipo_actor !== 'OTT' && u.tipo_actor !== 'CONDUCTOR') u.tipo_actor = e.tipo_usuario;
+        cambios++;
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !provisional(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
+    }
+    try { if (ls) ls.setItem('novedapp.empresas_erc.version', NA_EMPRESAS_ERC.version); } catch (e) { /* nada */ }
+}
+
+/**
+ * Las cuentas de ERC de Torre de Control (TDC) y Seguridad (SEG) son áreas de GHT: su tipo de actor es GHT y «Torre de Control» /
+ * «Seguridad» son organizaciones suyas. Corrige los usuarios ya guardados en el navegador (una sola vez) sin borrar nada más;
+ * el importador de ERC ya genera los datos así. Solo en modo local.
+ */
+function erc_areas_a_ght() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.areas_ght.version') : null; } catch (e) { /* nada */ }
+    if (previa === '1') return;
+    const usuarios = usuarios_todos(), orgs_usadas = new Set(); let cambios = 0;
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (u.tipo_actor === 'TDC' || u.tipo_actor === 'SEG') { u.tipo_actor = 'GHT'; cambios++; if (u.organizacion) orgs_usadas.add(u.organizacion); }
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const orgs = organizaciones_todas();
+        orgs_usadas.forEach(nombre => {   // la organización debe existir bajo GHT
+            if (!orgs.some(o => o.tipo_actor === 'GHT' && o.nombre === nombre)) orgs.push({ id: _maxId(orgs) + 1, tipo_actor: 'GHT', nombre: nombre, ubicacion: '', activo: true });
+        });
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !((o.tipo_actor === 'TDC' || o.tipo_actor === 'SEG') && !en_uso.has(o.tipo_actor + '|' + o.nombre))));   // retira las de tipo TDC/SEG que quedaron vacías
+    }
+    try { if (ls) ls.setItem('novedapp.areas_ght.version', '1'); } catch (e) { /* nada */ }
+}
+
+/**
+ * Usuarios de ERC que siguen en «SIGLA (por asignar)» tras las tablas de sedes y empresas: si la sigla empieza por GHT pasan a la
+ * organización GHT (tipo GHT); el resto va a «SIN ORGANIZACIÓN DEFINIDA» (dentro de su mismo tipo de actor). Una sola vez, local.
+ */
+function erc_pendientes_resolver() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.pendientes.version') : null; } catch (e) { /* nada */ }
+    if (previa === '1') return;
+    const SIN = 'SIN ORGANIZACIÓN DEFINIDA';
+    const provisional = t => /\(por asignar\)$/i.test(String(t || ''));
+    const usuarios = usuarios_todos(), orgs = organizaciones_todas(); let cambios = 0;
+    const asegurar = (tipo, nombre) => { if (!orgs.some(o => o.tipo_actor === tipo && o.nombre === nombre)) orgs.push({ id: _maxId(orgs) + 1, tipo_actor: tipo, nombre: nombre, ubicacion: '', activo: true }); };
+    Object.keys(usuarios).forEach(k => {
+        const u = usuarios[k];
+        if (!u.erc || !provisional(u.organizacion)) return;
+        if (/^GHT/i.test(String(u.sigla || ''))) { u.tipo_actor = 'GHT'; u.organizacion = 'GHT'; }
+        else u.organizacion = SIN;
+        asegurar(u.tipo_actor, u.organizacion); cambios++;
+    });
+    if (cambios) {
+        usuarios_escribir(usuarios);
+        const en_uso = new Set(Object.values(usuarios).map(u => u.tipo_actor + '|' + u.organizacion));
+        organizaciones_escribir(orgs.filter(o => !provisional(o.nombre) || en_uso.has(o.tipo_actor + '|' + o.nombre)));
+    }
+    try { if (ls) ls.setItem('novedapp.pendientes.version', '1'); } catch (e) { /* nada */ }
+}
+
+/**
+ * Plan para completar las organizaciones con las empresas de erc_empresas (data/erc_actores.local.js, generado desde Turso; solo local).
+ * Las empresas de ERC se agrupan por nombre (sin tildes, puntos ni sufijos como SAS, S.A., LTDA, CI) y las que dicen «SEDE» se
+ * tratan como sedes de la empresa a la que corresponden, no como organizaciones nuevas. Cada grupo:
+ *   · si ya existe una organización con ese nombre (en cualquier tipo de actor; ignora un prefijo «XX-» y lo que va entre paréntesis)
+ *     se completa: toma el nombre de erc_empresas, la sigla de su fila principal y las demás filas como sedes (código = sigla);
+ *   · si no existe, se crea la organización (tipo, razón social, municipio y sigla de la fila principal) con las demás filas como sedes.
+ * Las siglas que ya estaban definidas (de una organización o de una sede) no se tocan. Se omiten las que el formulario de
+ * organizaciones no admitiría (más de 10 caracteres, espacios o símbolos) y las repetidas en otro tipo de actor.
+ * Devuelve null si no hay datos de ERC; no modifica nada.
+ */
+function erc_actores_plan() {
+    const E = (typeof NA_ERC_ACTORES !== 'undefined' && NA_ERC_ACTORES && NA_ERC_ACTORES.actores) ? NA_ERC_ACTORES : null;
+    if (!E) return null;
+    const SUF = new Set(['SAS', 'SA', 'LTDA', 'CIA', 'CI', 'SCA', 'EU', 'S', 'A', 'C', 'I']);
+    const base = (t, prefijo) => {
+        let s = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\([^)]*\)/g, ' ');
+        if (prefijo) s = s.replace(/^[A-Z0-9]{1,6}\s?-\s*/, '');   // las organizaciones cargadas de ERC a veces empiezan por «BV-»
+        return s.replace(/[.']/g, '').replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(w => w && !SUF.has(w)).join(' ');
+    };
+    const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    const up = t => String(t || '').trim().toUpperCase();
+    const orgs = organizaciones_todas();
+    const siglas = new Set(), por_base = new Map();
+    orgs.forEach(o => {
+        if (o.sigla) siglas.add(up(o.sigla));
+        (o.sedes || []).forEach(s => siglas.add(up(s.codigo)));
+        const k = base(o.nombre, true); if (!por_base.has(k)) por_base.set(k, []); por_base.get(k).push(o);
+    });
+    const plan = { ya_definidas: 0, organizaciones: [], crear: [], omitidas: [] };
+    // 1. Filas de ERC → grupos por nombre; las que dicen «SEDE» se agrupan bajo la empresa de la que son sede
+    const grupos = new Map(), tomadas = new Set();
+    Object.keys(E.actores).forEach(tipo => E.actores[tipo].forEach(x => {
+        const sig = up(x.sigla), base_f = { tipo, sigla: x.sigla, razon: x.razon };
+        if (siglas.has(sig)) { plan.ya_definidas++; return; }
+        if (!/^[A-Z0-9-]{1,10}$/.test(sig)) { plan.omitidas.push(Object.assign(base_f, { motivo: 'la sigla tiene espacios, símbolos o más de 10 caracteres' })); return; }
+        if (tomadas.has(sig)) { plan.omitidas.push(Object.assign(base_f, { motivo: 'la sigla ya se usa en otro tipo de actor' })); return; }
+        tomadas.add(sig);
+        const es_sede = /\S\s*[-–]?\s*\bSEDEL?\b/i.test(x.razon);   // «… SEDE X»; un nombre que empieza por «Sede de…» no es sede de otra empresa
+        const texto = es_sede ? String(x.razon).replace(/\s*[-–]?\s*\bSEDEL?\b.*$/i, '').trim() : String(x.razon || '').trim();
+        const k = base(texto || x.razon, false) || norm(x.razon);
+        if (!grupos.has(k)) grupos.set(k, { texto, filas: [] });
+        grupos.get(k).filas.push({ tipo, sig, razon: String(x.razon || sig).trim(), ubi: String(x.ubi || '').trim(), es_sede });
+    }));
+    // 2. Cada grupo se completa en su organización o se crea
+    const usadas = new Set();
+    grupos.forEach((g, k) => {
+        const principal = g.filas.find(f => !f.es_sede) || null;
+        const resto = g.filas.filter(f => f !== principal);
+        const sedes = resto.map(f => ({ codigo: f.sig, nombre: f.razon.slice(0, 100) }));
+        const candidatas = (por_base.get(k) || []).filter(o => !usadas.has(o.id));
+        const o = candidatas.find(x => x.tipo_actor === g.filas[0].tipo) || candidatas[0] || null;
+        if (!o) {
+            const f0 = principal || g.filas[0];
+            plan.crear.push({ tipo: f0.tipo, nombre: (principal ? principal.razon : (g.texto || f0.razon)).slice(0, 100), ubicacion: f0.ubi.slice(0, 60), sigla: principal ? principal.sig : '', sedes: sedes });
+            return;
+        }
+        usadas.add(o.id);
+        const item = { id: o.id, tipo: o.tipo_actor, nombre: o.nombre, renombrar: '', sigla: '', ubicacion: '', sedes: sedes.slice() };
+        if (principal) {
+            const nuevo = principal.razon.slice(0, 100);
+            if (nuevo !== o.nombre && !orgs.some(x => x.id !== o.id && x.tipo_actor === o.tipo_actor && norm(x.nombre) === norm(nuevo))) item.renombrar = nuevo;
+            if (!o.sigla) item.sigla = principal.sig;
+            else item.sedes.unshift({ codigo: principal.sig, nombre: principal.razon.slice(0, 100) });   // la organización ya tiene otra sigla: esta pasa a ser sede
+            if (principal.ubi && !String(o.ubicacion || '').trim()) item.ubicacion = principal.ubi.slice(0, 60);
+        }
+        if (item.renombrar || item.sigla || item.sedes.length || item.ubicacion) plan.organizaciones.push(item);
+    });
+    return plan;
+}
+
+/** Aplica el plan de erc_actores_plan(): completa las organizaciones existentes (nombre, sigla, sedes) y crea las que faltan. Solo en modo local. */
+function erc_actores_aplicar() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return [false, 'Con el servidor activo las organizaciones se completan desde la carga inicial, no desde el navegador.'];
+    const plan = erc_actores_plan();
+    if (!plan) return [false, 'No hay datos de ERC: genera data/erc_actores.local.js con tools/turso/generar_actores.mjs.'];
+    if (!plan.organizaciones.length && !plan.crear.length) return [true, 'No había nada por completar: todas las siglas de ERC ya tienen organización.'];
+    const orgs = organizaciones_todas(), renombres = [];
+    const con_sedes = lista => lista.map(s => ({ codigo: s.codigo, nombre: s.nombre, activa: true }));
+    plan.organizaciones.forEach(p => {
+        const o = orgs.find(x => x.id === p.id); if (!o) return;
+        if (p.sigla) o.sigla = p.sigla;
+        if (p.ubicacion) o.ubicacion = p.ubicacion;
+        if (p.sedes.length) o.sedes = (o.sedes || []).concat(con_sedes(p.sedes));
+        if (p.renombrar) { renombres.push([o.tipo_actor, o.nombre, p.renombrar]); o.nombre = p.renombrar; }
+        o.editada = true;   // lo completado desde ERC no se pisa al recargar el catálogo de sedes
+    });
+    let id = _maxId(orgs);
+    plan.crear.forEach(c => { orgs.push({ id: ++id, tipo_actor: c.tipo, nombre: c.nombre, ubicacion: c.ubicacion, activo: true, sigla: c.sigla, sedes: con_sedes(c.sedes), editada: true }); });
+    if (!organizaciones_escribir(orgs)) return [false, 'No se pudo guardar el cambio en el navegador.'];
+    let usuarios = 0;
+    renombres.forEach(r => { usuarios += usuarios_renombrar_organizacion(r[0], r[1], r[2]); novedades_renombrar_organizacion(r[0], r[1], r[0], r[2]); });
+    const n_sedes = plan.organizaciones.reduce((n, p) => n + p.sedes.length, 0) + plan.crear.reduce((n, c) => n + c.sedes.length, 0);
+    return [true, 'Listo: ' + plan.organizaciones.length + ' organización(es) existente(s) completada(s), ' + plan.crear.length + ' nueva(s) y ' + n_sedes + ' sede(s) agregada(s).' +
+        (renombres.length ? ' ' + renombres.length + ' con el nombre de erc_empresas' + (usuarios ? ' (se actualizó en ' + usuarios + ' usuario(s))' : '') + '.' : '') +
+        (plan.omitidas.length ? ' ' + plan.omitidas.length + ' sigla(s) omitida(s).' : '')];
+}
+
+/**
+ * Rol en la empresa (cargo) de los usuarios de ERC, desde data/cargos.local.js (generado de «ERC Personas», solo en local).
+ * Se aplica una vez por versión del archivo y solo a quien aún no tiene cargo: no pisa lo que el administrador escribió a mano
+ * ni borra nada más del almacén local. Es información; no cambia permisos.
+ */
+function cargos_sembrar() {
+    if (typeof NA_CARGOS === 'undefined' || !NA_CARGOS || !NA_CARGOS.cargos) return;
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const ls = db_ls(); let previa = null;
+    try { previa = ls ? ls.getItem('novedapp.cargos.version') : null; } catch (e) { /* nada */ }
+    if (previa === NA_CARGOS.version) return;
+    const usuarios = usuarios_todos(); let cambios = 0;
+    Object.keys(NA_CARGOS.cargos).forEach(k => {
+        const u = usuarios[k];
+        if (u && !String(u.rol_organizacional || '').trim()) { u.rol_organizacional = String(NA_CARGOS.cargos[k]).slice(0, 80); cambios++; }
+    });
+    if (cambios) usuarios_escribir(usuarios);
+    try { if (ls) ls.setItem('novedapp.cargos.version', NA_CARGOS.version); } catch (e) { /* nada */ }
+}
+
+/** Breakdown Services (BDS) dejó de ser una tipología: es un actor (usuario especial) que atiende estos tipos de novedad. */
+const BDS_TIPOS_NOVEDAD = ['CAJAS_TEMPERATURA_ALTA', 'CAJAS_TEMPERATURA_BAJA', 'USDA_SOLE_AUSENTE', 'USDA_SOLE_DANADA', 'USDA_SOLE_ERRADA', 'USDA_SOLE_MAL_IMPRESA',
+    'CORTE_GUIAS_ERRADO', 'GUIAS_RETRASO_ENVIO', 'STOCK_DE_GUIAS_ERRADO', 'STOCK_DE_GUIAS_RETRASO_ENVIO', 'AVION_ACCIDENTE', 'AVION_CAPACIDAD', 'CARGUE_AVION_DEMORA',
+    'AVIÓN_DESCARGUE_DEMORA', 'SALIDA_AVION_DEMORA', 'PALLET_PPQ_DEMORA_ENTREGA', 'PALLETIZADO_INCORRECTO', 'AVION_FALLA_MECANICA', 'CAJAS_MOJADAS',
+    'CONFIRMACION_ATD_VUELO_AUSENTE', 'CONFIRMACION_ATD_VUELO_ERRADO', 'ETD_VUELO_AUSENTE', 'ETD_VUELO_ERRADO', 'ETD_VUELO_RETRASO_ENVIO'];
+/** Pasa lo que quede con la tipología BDS a OPR y hace que el actor BDS atienda esos tipos (y sus novedades). Idempotente; solo almacén local. */
+function breakdown_migrar() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const agregar = (l, v) => { const a = Array.isArray(l) ? l : []; if (!a.includes(v)) a.push(v); return a; };
+    const sinBds = l => array_unique((Array.isArray(l) ? l : []).map(x => x === 'BDS' ? 'OPR' : x));
+    const usaBds = o => o && typeof o === 'object' && (o.tipologia === 'BDS' || (Array.isArray(o.tipologias) && o.tipologias.includes('BDS')));
+    const cambia = (o, tipo) => {
+        if (!o || typeof o !== 'object') return false;
+        const antes = JSON.stringify(o);
+        if (usaBds(o)) { if (o.tipologia === 'BDS') o.tipologia = 'OPR'; if (Array.isArray(o.tipologias)) o.tipologias = sinBds(o.tipologias); }
+        if (tipo) {
+            if (!(Array.isArray(o.actores_respondentes) && o.actores_respondentes.includes('BDS'))) { o.actores_respondentes = agregar(o.actores_respondentes, 'BDS'); o.actores_etiquetables = agregar(o.actores_etiquetables, 'BDS'); }
+        }
+        return JSON.stringify(o) !== antes;
+    };
+    try {
+        const custom = db_leer('novedades_custom') || {}; let hay = false;
+        Object.keys(custom).forEach(k => { if (BDS_TIPOS_NOVEDAD.includes(k) || usaBds(custom[k])) { if (cambia(custom[k], true)) hay = true; } });
+        if (hay) db_escribir('novedades_custom', custom);
+
+        const nov = db_leer('novedades') || {}; hay = false;
+        Object.values(nov).forEach(n => {
+            if (!n || typeof n !== 'object') return;
+            const bds = BDS_TIPOS_NOVEDAD.includes(n.tipo_novedad) || usaBds(n);
+            if (usaBds(n)) { cambia(n, false); hay = true; }
+            if (bds && !(Array.isArray(n.respondentes) && n.respondentes.includes('BDS'))) { n.respondentes = agregar(n.respondentes, 'BDS'); hay = true; }
+        });
+        if (hay) db_escribir('novedades', nov);
+
+        const notif = db_leer('notificaciones') || {}; hay = false;
+        Object.values(notif).forEach(l => (Array.isArray(l) ? l : [l]).forEach(x => { if (x && x.tipologia === 'BDS') { x.tipologia = 'OPR'; hay = true; } }));
+        if (hay) db_escribir('notificaciones', notif);
+
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'BDS')) tipologias_escribir(tip.filter(t => t.codigo !== 'BDS'));
+    } catch (e) { console.error('breakdown_migrar', e); }
+}
+
+/** La tipología GC (Gestión de Calidad) y sus tipos de novedad se eliminaron del catálogo. Idempotente; solo almacén local.
+ *  Las novedades ya registradas se conservan como historial. */
+const GC_TIPOS_NOVEDAD = ['ACTA_ERRADA', 'ACTA_RETRASO_ENVIO', 'ORDEN_SERVICIO_ERRADA', 'ORDEN_SERVICIO_RETRASO_ENVIO', 'PAGO_FACTURA_ERRADO', 'PAGO_FACTURA_RETRASADO'];
+function gc_eliminar() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    try {
+        const custom = db_leer('novedades_custom') || {};
+        const hay = GC_TIPOS_NOVEDAD.filter(k => k in custom);
+        if (hay.length) { hay.forEach(k => { delete custom[k]; }); db_escribir('novedades_custom', custom); }
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'GC')) tipologias_escribir(tip.filter(t => t.codigo !== 'GC'));
+    } catch (e) { console.error('gc_eliminar', e); }
+}
+
+/** OSL (Operador de Servicios Logísticos) dejó de ser una tipología: es un actor que reporta novedades puntuales.
+ *  Lo que usaba la tipología OSL pasa a OPR. Idempotente; solo almacén local. */
+function osl_quitar_tipologia() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const usa = o => o && typeof o === 'object' && (o.tipologia === 'OSL' || (Array.isArray(o.tipologias) && o.tipologias.includes('OSL')));
+    const cambia = o => {
+        if (o.tipologia === 'OSL') o.tipologia = 'OPR';
+        if (Array.isArray(o.tipologias)) o.tipologias = array_unique(o.tipologias.map(x => x === 'OSL' ? 'OPR' : x));
+    };
+    try {
+        ['novedades_custom', 'novedades'].forEach(nombre => {
+            const col = db_leer(nombre) || {}; let hay = false;
+            Object.values(col).forEach(o => { if (usa(o)) { cambia(o); hay = true; } });
+            if (hay) db_escribir(nombre, col);
+        });
+        const notif = db_leer('notificaciones') || {}; let hayN = false;
+        Object.values(notif).forEach(l => (Array.isArray(l) ? l : [l]).forEach(x => { if (x && x.tipologia === 'OSL') { x.tipologia = 'OPR'; hayN = true; } }));
+        if (hayN) db_escribir('notificaciones', notif);
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'OSL')) tipologias_escribir(tip.filter(t => t.codigo !== 'OSL'));
+    } catch (e) { console.error('osl_quitar_tipologia', e); }
 }
 
 // ══ enrutamiento.php ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1017,6 +1326,65 @@ function novedad_visible_para(n, perfil, usuario, actor) {
 }
 function novedad_visible_para_sesion(n) { return novedad_visible_para(n, SESSION.perfil || '', SESSION.usuario || '', SESSION.tipo_actor || ''); }
 function novedades_visibles_para_sesion() { return storage_todas_las_novedades().filter(novedad_visible_para_sesion); }
+
+// ══ Sedes que el usuario quiere ver en el tablero ═══════════════════════════════════════════════════════════════════════
+// Quien tiene acceso a varias sedes de su organización elige cuáles ver (una, dos o todas). Es una preferencia de vista: no cambia sus
+// permisos (para eso están las sedes de su usuario). Se guarda por usuario en este navegador; «todas» = sin selección guardada, así
+// las sedes que se agreguen después aparecen solas.
+const SEDES_VISTA_CLAVE = 'novedapp.sedes_vista.';
+/** Sedes entre las que puede elegir: las de su organización a las que tiene acceso. Solo hay filtro con 2 o más y sin «Ver todas». */
+function sedes_vista_disponibles(usuario) {
+    if (!usuario) return [];
+    const u = usuarios_obtener(usuario);
+    if (!u || permisos_tiene(u.perfil, 'ver_todas')) return [];
+    const l = sedes_permitidas(u).map(s => ({ codigo: s.codigo, nombre: s.nombre }));
+    return l.length >= 2 ? l : [];
+}
+/** Selección guardada (lista de códigos) o null si ve todas. */
+function sedes_vista_leer(usuario) {
+    try { const v = JSON.parse(window.localStorage.getItem(SEDES_VISTA_CLAVE + usuario) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; }
+}
+/** Guarda la selección; vacía o con todas las sedes disponibles = sin filtro. */
+function sedes_vista_guardar(usuario, codigos) {
+    const disp = sedes_vista_disponibles(usuario).map(s => s.codigo);
+    const sel = (codigos || []).filter(c => disp.includes(c));
+    try {
+        if (!sel.length || sel.length >= disp.length) window.localStorage.removeItem(SEDES_VISTA_CLAVE + usuario);
+        else window.localStorage.setItem(SEDES_VISTA_CLAVE + usuario, JSON.stringify(sel));
+    } catch (e) { /* sin almacenamiento: la selección dura hasta recargar */ }
+}
+/** Códigos de las sedes que se están viendo, o null si no hay filtro (ve todas). Ignora sedes que ya no existen o ya no tiene. */
+function sedes_vista_efectivas(usuario) {
+    const disp = sedes_vista_disponibles(usuario).map(s => s.codigo);
+    if (!disp.length) return null;
+    const guardada = sedes_vista_leer(usuario);
+    if (!guardada) return null;
+    const sel = guardada.filter(c => disp.includes(c));
+    return sel.length && sel.length < disp.length ? sel : null;
+}
+/**
+ * ¿La novedad pasa el filtro de sedes? Cada novedad se relaciona con mi organización de hasta dos formas, y en cada una cuenta su sede:
+ *   · la reportó mi organización → su sede (n.sede);
+ *   · va dirigida a mi organización → la sede destino elegida en «Dirigido a» (n.destino.sede; las anteriores no la guardan).
+ * Basta con que una de las relaciones caiga en una sede elegida. Una novedad sin sede, o que no es de mi organización (p. ej. donde me
+ * etiquetaron por nombre), no se filtra.
+ */
+function novedad_pasa_sedes_vista(n, usuario) {
+    const sel = sedes_vista_efectivas(usuario);
+    if (!sel) return true;
+    const a = sedes_alcance(usuario);
+    if (!a) return true;
+    const rel = [];
+    if (n.organizacion === a.org && (!n.tipo_actor_reportante || !a.tipo || n.tipo_actor_reportante === a.tipo)) rel.push(!n.sede || sel.includes(n.sede));
+    const d = n.destino;
+    if (d && d.organizacion === a.org && (!d.tipo_actor || !a.tipo || d.tipo_actor === a.tipo)) rel.push(!d.sede || sel.includes(d.sede));
+    return rel.length === 0 || rel.some(Boolean);
+}
+/** Novedades que ve la sesión en el tablero y en la exportación: las visibles que además pasan el filtro de sedes. */
+function novedades_vista_para_sesion() {
+    const yo = SESSION.usuario || '';
+    return novedades_visibles_para_sesion().filter(n => novedad_pasa_sedes_vista(n, yo));
+}
 
 // ══ Notificaciones (ajax/notificaciones.php) ═══════════════════════════════════════════════════════════════════════════
 function notif_accion(accion, novedad_id) {

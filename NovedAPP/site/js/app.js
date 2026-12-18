@@ -55,16 +55,21 @@ function notif_items_html() {
 function header_html(ruta) {
     const nNo = storage_contar_no_leidas(SESSION.usuario);
     const paramActiva = ['admin_usuarios', 'admin_organizaciones', 'admin_novedades', 'admin_operaciones', 'admin_tipologias', 'admin_permisos'].includes(ruta);
-    const cur = p => ruta === p ? ' aria-current="page"' : '';
-    const dash = { administrador: ['dashboard_admin', 'Dashboard'], torre_control: ['dashboard_torre', 'Dashboard'], gestor: ['dashboard_gestor', 'Mis Novedades'] }[SESSION.perfil] || ['dashboard_reportante', 'Mis Novedades'];
-    let nav = '';
-    if (tiene_capacidad('ver_dashboard')) nav += '<a href="' + R(dash[0]) + '" class="nav-link"' + cur(dash[0]) + '>' + dash[1] + '</a>';
-    if (puede_parametrizar()) nav += '<a href="' + R(parametrizacion_primera_seccion()) + '" class="nav-link"' + (paramActiva ? ' aria-current="page"' : '') + '>Parametrización</a>';
-    if (tiene_capacidad('crear_novedades')) nav += '<a href="' + R('nueva_novedad') + '" class="nav-link nav-link--cta"' + cur('nueva_novedad') + '>+ Nueva Novedad</a>';
+    const dash = { administrador: ['dashboard_admin', 'Panel de Novedades'], torre_control: ['dashboard_torre', 'Panel de Novedades'], gestor: ['dashboard_gestor', 'Mis Novedades'] }[SESSION.perfil] || ['dashboard_reportante', 'Mis Novedades'];
+    const items = [];
+    if (tiene_capacidad('ver_dashboard')) items.push({ href: R(dash[0]), txt: dash[1], cur: ruta === dash[0] });
+    if (puede_parametrizar()) items.push({ href: R(parametrizacion_primera_seccion()), txt: 'Parametrización', cur: paramActiva });
+    if (tiene_capacidad('crear_novedades')) items.push({ href: R('nueva_novedad'), txt: '+ Nueva Novedad', cur: ruta === 'nueva_novedad', cta: true });
+    const nav = items.map(i => '<a href="' + i.href + '" class="nav-link' + (i.cta ? ' nav-link--cta' : '') + '"' + (i.cur ? ' aria-current="page"' : '') + '>' + i.txt + '</a>').join('');
+    // En celular los enlaces se recogen en una lista desplegable cuyo botón muestra la sección actual.
+    const actual = items.find(i => i.cur);
+    const navToggle = items.length ? '<button type="button" class="nav-toggle" data-menu="site-nav" aria-expanded="false" aria-controls="site-nav"><span>' + (actual ? actual.txt : 'Menú') + '</span></button>' : '';
     const plabel = { administrador: 'Admin', torre_control: 'Torre de Control', gestor: 'Gestor', reportante: 'Reportante' }[SESSION.perfil] || ucfirst(SESSION.perfil || '');
     return '<header class="site-header"><div class="site-header__inner">' +
         '<a href="' + R('index') + '" class="site-header__brand"><img src="assets/logo_ght.jpeg" alt="GHT" class="site-header__logo"><span>NovedApp</span></a>' +
-        '<nav class="site-header__nav" aria-label="Principal">' + nav + '</nav>' +
+        (['dashboard_gestor', 'dashboard_reportante'].includes(ruta) && typeof dash_sedes_filtro === 'function' ? dash_sedes_filtro() : '') +   // sedes que se ven en el tablero
+        navToggle +
+        '<nav class="site-header__nav" id="site-nav" data-menu-lista aria-label="Principal">' + nav + '</nav>' +
         '<div class="site-header__user">' +
         '<div class="notif-wrap">' +
         '<button class="notif-btn" id="notif-btn" type="button" aria-label="Notificaciones' + (nNo > 0 ? ', ' + nNo + ' sin leer' : '') + '" aria-haspopup="true" aria-expanded="false" aria-controls="notif-panel">' + SVG_CAMPANA +
@@ -112,7 +117,7 @@ function novedades_filtradas_export(g) {
     const f_actor = trim(g.actor), f_tip = trim(g.tipologia), f_estado = g.estado === undefined ? 'activas' : trim(g.estado);
     const f_op = trim(g.operacion), f_desde = trim(g.desde), f_hasta = trim(g.hasta), f_search = trim(g.search);
     const f_estados = Array.isArray(g.estados) ? g.estados.filter(e => ['abierta', 'en_gestion', 'resuelta', 'reporte'].includes(e)) : [];
-    return novedades_visibles_para_sesion().filter(n => {
+    return novedades_vista_para_sesion().filter(n => {
         if (f_estados.length) { if (!f_estados.includes(n.estado)) return false; }
         else if (f_estado === 'activas') { if (!['abierta', 'en_gestion'].includes(n.estado)) return false; }
         else if (f_estado !== '' && f_estado !== 'todas' && n.estado !== f_estado) return false;
@@ -182,7 +187,7 @@ NA.pages.login = {
         let error = (ctx.extra && ctx.extra.error) || '';
         if (!error && ctx.get.error === 'inactivo') error = 'Tu cuenta ha sido desactivada.';
         const usr = (ctx.extra && ctx.extra.usuario) || '';
-        const sub = 'font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;margin:.55rem 0 .2rem';
+        const sub = 'font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;margin:.55rem 0 .2rem';
         const erc_local = !!window.NA_ERC && !be_activo();   // entorno local con los usuarios de ERC: sin lista de claves de demostración
         const hints = (be_activo() || erc_local) ? '' : LOGIN_FILAS.map(([t, filas]) => '<div style="' + sub + '">' + t + '</div>' +
             filas.map(([a, b]) => '<div class="login-hint__row"><span>' + a + '</span><code>' + b + '</code></div>').join('')).join('');
@@ -195,8 +200,7 @@ NA.pages.login = {
         return '<div class="login-shell">' +
             '<div class="login-brand">' + FIGURA +
             '<div class="login-brand__marca"><img class="login-brand__logo" src="assets/logo_ght.jpeg" alt="GHT"><p class="login-brand__empresa">Growers Hub Trading</p></div>' +
-            '<div class="login-brand__centro"><p class="login-brand__lema">Novedades operativas,<br>resueltas a tiempo.</p><span class="login-brand__linea"></span></div>' +
-            '<p class="login-brand__pie">NovedApp · Sistema de Novedades</p></div>' +
+            '<div class="login-brand__centro"><p class="login-brand__lema">NovedApp</p></div></div>' +
             '<div class="login-card"><div class="login-logo-movil"><img src="assets/logo_ght.jpeg" alt="GHT Growers Hub Trading"></div>' +
             '<h1 class="login-card__titulo">NovedApp</h1><p class="login-card__sub">Ingrese sus credenciales para acceder al sistema.</p>' +
             (error ? '<div class="alert alert--error" role="alert">' + h(error) + '</div>' : '') +
@@ -367,9 +371,24 @@ document.addEventListener('submit', e => {
 });
 
 // ── Clics globales: notificaciones, exportar, restablecer ───────────────────────────────────────────────────────────────
+function cerrar_menus_movil(salvo) {
+    document.querySelectorAll('[data-menu-lista].is-open').forEach(m => {
+        if (m === salvo) return;
+        m.classList.remove('is-open');
+        const b = document.querySelector('[data-menu="' + m.id + '"]'); if (b) b.setAttribute('aria-expanded', 'false');
+    });
+}
 document.addEventListener('click', e => {
     const t = e.target;
     if (!t.closest) return;
+    const mt = t.closest('[data-menu]');
+    if (mt) {   // botón de lista desplegable (menú del encabezado, secciones de parametrización)
+        const m = document.getElementById(mt.dataset.menu);
+        cerrar_menus_movil(m);
+        if (m) mt.setAttribute('aria-expanded', m.classList.toggle('is-open') ? 'true' : 'false');
+        return;
+    }
+    if (!t.closest('[data-menu-lista]') || t.closest('[data-menu-lista] a')) cerrar_menus_movil(null);
     const btn = t.closest('#notif-btn');
     const panel = document.getElementById('notif-panel');
     if (btn && panel) { btn.setAttribute('aria-expanded', panel.classList.toggle('open') ? 'true' : 'false'); return; }
@@ -403,6 +422,10 @@ document.addEventListener('click', e => {
     }
 });
 document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+        const abierta = document.querySelector('[data-menu-lista].is-open');
+        if (abierta) { cerrar_menus_movil(null); const b = document.querySelector('[data-menu="' + abierta.id + '"]'); if (b) b.focus(); }
+    }
     const panel = document.getElementById('notif-panel');
     if (e.key === 'Escape' && panel && panel.classList.contains('open')) {
         panel.classList.remove('open');
@@ -414,6 +437,13 @@ document.addEventListener('keydown', e => {
 async function na_iniciar() {
     sesion_cargar();
     try { sedes_sembrar(); organizaciones_limpiar_ubicacion(); } catch (e) { console.error('sedes_sembrar', e); }
+    try { empresas_erc_sembrar(); } catch (e) { console.error('empresas_erc_sembrar', e); }
+    try { erc_pendientes_resolver(); } catch (e) { console.error('erc_pendientes_resolver', e); }
+    try { erc_areas_a_ght(); } catch (e) { console.error('erc_areas_a_ght', e); }
+    try { cargos_sembrar(); } catch (e) { console.error('cargos_sembrar', e); }
+    breakdown_migrar();
+    gc_eliminar();
+    osl_quitar_tipologia();
     if (be_configurado()) {
         document.getElementById('app').innerHTML = '<main class="container"><p style="padding:2rem;text-align:center;color:#64748b">Conectando con el servidor…</p></main>';
         try { await be_arrancar(); }
