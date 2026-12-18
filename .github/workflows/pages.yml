@@ -1,8 +1,12 @@
 name: Publicar demo estática
 
+# Publica en GitHub Pages un solo sitio con dos partes:
+#   ·  /           → la demo de la rama main (sin cambios)
+#   ·  /pruebas/   → la versión de pruebas (rama mejoras-ui-y-herramientas-de-datos), para compartir su enlace
+# Los archivos con datos de personas (*.local.js) están en .gitignore: nunca llegan a este sitio.
 on:
   push:
-    branches: [main]
+    branches: [main, mejoras-ui-y-herramientas-de-datos]
   workflow_dispatch:
 
 permissions:
@@ -21,14 +25,33 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Descargar código
+      - name: Descargar la demo (main)
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: principal
+      - name: Descargar la versión de pruebas
+        id: pruebas
+        continue-on-error: true   # si la rama ya no existe (se fusionó y se borró), se publica solo la demo
+        uses: actions/checkout@v4
+        with:
+          ref: mejoras-ui-y-herramientas-de-datos
+          path: pruebas
+      - name: Armar el sitio
+        run: |
+          mkdir -p _site
+          cp -r principal/NovedAPP/site/. _site/
+          if [ "${{ steps.pruebas.outcome }}" = "success" ]; then
+            mkdir -p _site/pruebas
+            cp -r pruebas/NovedAPP/site/. _site/pruebas/
+          fi
+          touch _site/.nojekyll
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
       - name: Preparar archivos estáticos
         uses: actions/upload-pages-artifact@v3
         with:
-          path: NovedAPP/site
+          path: _site
       - name: Publicar sitio
         id: deployment
         uses: actions/deploy-pages@v4
