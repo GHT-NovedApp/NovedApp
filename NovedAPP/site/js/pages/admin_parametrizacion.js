@@ -124,7 +124,7 @@
                     '<td>' + (u.rol_organizacional !== '' ? '<span class="pz-badge pz-cargo">' + h(u.rol_organizacional) + '</span>' : '<span class="pz-empty">Sin definir</span>') + '</td>' +
                     '<td><span class="pz-org">' + h(u.organizacion ? org_etiqueta(u.organizacion, u.sigla || siglas_org[u.organizacion]) : '—') + '</span><span class="pz-actor">' + h(u.tipo_actor) + '</span>' + sedes_u(u) + '</td>' +
                     '<td>' + badge_permiso(u.perfil) +
-                    (u.perfil === 'torre_control' && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
+                    (perfil_admite_cuenta(u.perfil) && !empty_(u.puede_parametrizar) ? '<span class="pz-extra">+ parametriza</span>' : '') + '</td>' +
                     '<td><span class="pz-badge pz-estado ' + (activo ? 'pz-estado--activo' : 'pz-estado--inactivo') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></td><td>';
                 if (puedo_tocar) {
                     filas += '<div class="pz-actions">' +
@@ -209,7 +209,7 @@
                 '<fieldset class="pz-group" id="u-permisos-group"><legend>Permisos del sistema</legend>' +
                 '<p class="pz-group__hint" id="u-permisos-hint">Qué puede hacer la persona dentro de la aplicación.</p>' +
                 '<div class="pz-perms">' + cardsPerm + '</div>' +
-                '<label class="pz-check" id="u-param-wrap" hidden><input type="checkbox" name="puede_parametrizar" value="1" id="u-param"> Permitir que esta cuenta de Torre de Control parametrice (usuarios, organizaciones y catálogos)</label>' +
+                '<label class="pz-check" id="u-param-wrap" hidden><input type="checkbox" name="puede_parametrizar" value="1" id="u-param"> Permitir que esta cuenta parametrice (usuarios, organizaciones y catálogos), si su permiso está en «Según cuenta»</label>' +
                 '</fieldset></div>' +
                 '<footer class="pz-dialog__foot"><button type="button" class="btn btn--outline btn--sm" data-cerrar>Cancelar</button>' +
                 '<button type="submit" class="btn btn--primary btn--sm" id="u-guardar">Guardar</button></footer></form></dialog>' +
@@ -308,8 +308,8 @@
             $('u-org').addEventListener('change', function () { pintarSedes($('u-actor').value, this.value, []); });
 
             function actualizarParam() {
-                const tc = document.querySelector('input[name="perfil"][value="torre_control"]');
-                $('u-param-wrap').hidden = !(SOY_ADMIN && tc && tc.checked);
+                const sel = document.querySelector('input[name="perfil"]:checked');
+                $('u-param-wrap').hidden = !(SOY_ADMIN && sel && perfil_admite_cuenta(sel.value));
             }
             document.querySelectorAll('input[name="perfil"]').forEach(r => r.addEventListener('change', actualizarParam));
 
@@ -510,10 +510,10 @@
                         const fuera = !soy_admin && NIVELES[nv] > mi_rango;
                         col2 += '<option value="' + nv + '" ' + (v === nv ? 'selected' : '') + ' ' + (fuera && v !== nv ? 'disabled' : '') + '>' + nl + '</option>';
                     });
-                    if (perfil === 'torre_control') col2 += '<option value="cuenta" ' + (v === 'cuenta' ? 'selected' : '') + '>Según cuenta</option>';
+                    if (perfil_admite_cuenta(perfil)) col2 += '<option value="cuenta" ' + (v === 'cuenta' ? 'selected' : '') + '>Según cuenta</option>';
                     col2 += '</select></div>';
                 });
-                if (perfil === 'torre_control') col2 += '<p class="pz-nota">«Según cuenta» usa la marca «puede parametrizar» de cada usuario.</p>';
+                if (perfil_admite_cuenta(perfil)) col2 += '<p class="pz-nota">«Según cuenta» usa la marca «puede parametrizar» de cada usuario.</p>';
                 if (perfil === 'administrador') col2 += '<p class="pz-nota">Usuarios y Permisos con edición no se pueden quitar al administrador.</p>';
 
                 lista += '<details class="pz-perm" name="permiso" ' + (abrir === perfil ? 'open' : '') + '>' +

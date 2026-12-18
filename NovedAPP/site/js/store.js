@@ -240,7 +240,7 @@ function usuarios_guardar(inp, original, quien_edita) {
         if (previo && ['administrador', 'torre_control'].includes(previo.perfil)) return [false, 'Solo un administrador puede editar cuentas de administrador o torre de control.'];
         if (['administrador', 'torre_control'].includes(perfil)) return [false, 'Solo un administrador puede asignar esos permisos del sistema.'];
     }
-    const parametriza = perfil === 'torre_control' && !empty_(inp.puede_parametrizar);
+    const parametriza = perfil_admite_cuenta(perfil) && !empty_(inp.puede_parametrizar);
     if (previo && es_admin) {
         if (previo.perfil === 'administrador' && perfil !== 'administrador' && usuarios_administradores_activos(todos) <= 1 && previo.activo) {
             return [false, 'Debe quedar al menos un administrador activo.'];
@@ -331,7 +331,7 @@ function usuarios_con_historial(nombres) {
 const PERFILES_TODOS = ['administrador', 'torre_control', 'gestor', 'reportante'];
 const CAPACIDADES_GRUPOS = { menu: 'Pestañas del menú', nov: 'Novedades', param: 'Parametrización (por sección)' };
 const CAPACIDADES = {
-    ver_dashboard: { grupo: 'menu', tipo: 'bool', label: 'Ver el tablero (Dashboard / Mis Novedades)', desc: 'Muestra la pestaña del tablero propio de su permiso y permite abrirla.' },
+    ver_dashboard: { grupo: 'menu', tipo: 'bool', label: 'Ver el tablero (Panel de Novedades / Mis Novedades)', desc: 'Muestra la pestaña del tablero propio de su permiso y permite abrirla.' },
     crear_novedades: { grupo: 'menu', tipo: 'bool', label: 'Crear novedades (pestaña «+ Nueva Novedad»)', desc: 'Muestra la pestaña y permite registrar novedades nuevas.' },
     ver_todas: { grupo: 'nov', tipo: 'bool', label: 'Ver todas las novedades', desc: 'Ve y exporta las novedades de todos, no solo las propias o dirigidas a su actor.' },
     reportar_cualquiera: { grupo: 'nov', tipo: 'bool', label: 'Reportar cualquier tipo de novedad', desc: 'Al registrar una novedad ve todos los tipos, sin el filtro por actor reportante.' },
@@ -351,6 +351,8 @@ const PARAM_SECCIONES = {
     usuarios: 'param_usuarios', organizaciones: 'param_organizaciones', permisos: 'param_permisos',
 };
 const NIVELES = { ninguno: 0, ver: 1, editar: 2 };
+/** «Según cuenta» (marca «puede parametrizar» por usuario) está disponible para todos los permisos salvo Administrador, que ya edita todo. */
+function perfil_admite_cuenta(perfil) { return !!perfil && perfil !== 'administrador'; }
 
 /** Valores por defecto = comportamiento original. */
 function permisos_defecto(perfil) {
@@ -381,7 +383,7 @@ function permisos_capacidades(perfil) {
         if (!(clave in guardadas)) return;
         const v = guardadas[clave];
         if (def.tipo === 'bool') res[clave] = !!v;
-        else if (v in NIVELES || (v === 'cuenta' && perfil === 'torre_control')) res[clave] = v;
+        else if (v in NIVELES || (v === 'cuenta' && perfil_admite_cuenta(perfil))) res[clave] = v;
     });
     Object.entries(CAPACIDADES_PROTEGIDAS[perfil] || {}).forEach(([c, v]) => { res[c] = v; });
     return res;
@@ -423,7 +425,7 @@ function permisos_guardar(perfil, entrada, editor) {
         if (def.tipo === 'bool') v = String(entrada[clave] ?? '0') === '1';
         else {
             const raw = String(entrada[clave] ?? 'ninguno');
-            v = raw in NIVELES ? raw : ((raw === 'cuenta' && perfil === 'torre_control') ? 'cuenta' : 'ninguno');
+            v = raw in NIVELES ? raw : ((raw === 'cuenta' && perfil_admite_cuenta(perfil)) ? 'cuenta' : 'ninguno');
         }
         if (clave in (CAPACIDADES_PROTEGIDAS[perfil] || {})) v = CAPACIDADES_PROTEGIDAS[perfil][clave];
         // Nadie concede (ni retira) más de lo que su propio permiso tiene: se conserva el valor actual.
@@ -1044,6 +1046,86 @@ function cargos_sembrar() {
     });
     if (cambios) usuarios_escribir(usuarios);
     try { if (ls) ls.setItem('novedapp.cargos.version', NA_CARGOS.version); } catch (e) { /* nada */ }
+}
+
+/** Breakdown Services (BDS) dejó de ser una tipología: es un actor (usuario especial) que atiende estos tipos de novedad. */
+const BDS_TIPOS_NOVEDAD = ['CAJAS_TEMPERATURA_ALTA', 'CAJAS_TEMPERATURA_BAJA', 'USDA_SOLE_AUSENTE', 'USDA_SOLE_DANADA', 'USDA_SOLE_ERRADA', 'USDA_SOLE_MAL_IMPRESA',
+    'CORTE_GUIAS_ERRADO', 'GUIAS_RETRASO_ENVIO', 'STOCK_DE_GUIAS_ERRADO', 'STOCK_DE_GUIAS_RETRASO_ENVIO', 'AVION_ACCIDENTE', 'AVION_CAPACIDAD', 'CARGUE_AVION_DEMORA',
+    'AVIÓN_DESCARGUE_DEMORA', 'SALIDA_AVION_DEMORA', 'PALLET_PPQ_DEMORA_ENTREGA', 'PALLETIZADO_INCORRECTO', 'AVION_FALLA_MECANICA', 'CAJAS_MOJADAS',
+    'CONFIRMACION_ATD_VUELO_AUSENTE', 'CONFIRMACION_ATD_VUELO_ERRADO', 'ETD_VUELO_AUSENTE', 'ETD_VUELO_ERRADO', 'ETD_VUELO_RETRASO_ENVIO'];
+/** Pasa lo que quede con la tipología BDS a OPR y hace que el actor BDS atienda esos tipos (y sus novedades). Idempotente; solo almacén local. */
+function breakdown_migrar() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const agregar = (l, v) => { const a = Array.isArray(l) ? l : []; if (!a.includes(v)) a.push(v); return a; };
+    const sinBds = l => array_unique((Array.isArray(l) ? l : []).map(x => x === 'BDS' ? 'OPR' : x));
+    const usaBds = o => o && typeof o === 'object' && (o.tipologia === 'BDS' || (Array.isArray(o.tipologias) && o.tipologias.includes('BDS')));
+    const cambia = (o, tipo) => {
+        if (!o || typeof o !== 'object') return false;
+        const antes = JSON.stringify(o);
+        if (usaBds(o)) { if (o.tipologia === 'BDS') o.tipologia = 'OPR'; if (Array.isArray(o.tipologias)) o.tipologias = sinBds(o.tipologias); }
+        if (tipo) {
+            if (!(Array.isArray(o.actores_respondentes) && o.actores_respondentes.includes('BDS'))) { o.actores_respondentes = agregar(o.actores_respondentes, 'BDS'); o.actores_etiquetables = agregar(o.actores_etiquetables, 'BDS'); }
+        }
+        return JSON.stringify(o) !== antes;
+    };
+    try {
+        const custom = db_leer('novedades_custom') || {}; let hay = false;
+        Object.keys(custom).forEach(k => { if (BDS_TIPOS_NOVEDAD.includes(k) || usaBds(custom[k])) { if (cambia(custom[k], true)) hay = true; } });
+        if (hay) db_escribir('novedades_custom', custom);
+
+        const nov = db_leer('novedades') || {}; hay = false;
+        Object.values(nov).forEach(n => {
+            if (!n || typeof n !== 'object') return;
+            const bds = BDS_TIPOS_NOVEDAD.includes(n.tipo_novedad) || usaBds(n);
+            if (usaBds(n)) { cambia(n, false); hay = true; }
+            if (bds && !(Array.isArray(n.respondentes) && n.respondentes.includes('BDS'))) { n.respondentes = agregar(n.respondentes, 'BDS'); hay = true; }
+        });
+        if (hay) db_escribir('novedades', nov);
+
+        const notif = db_leer('notificaciones') || {}; hay = false;
+        Object.values(notif).forEach(l => (Array.isArray(l) ? l : [l]).forEach(x => { if (x && x.tipologia === 'BDS') { x.tipologia = 'OPR'; hay = true; } }));
+        if (hay) db_escribir('notificaciones', notif);
+
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'BDS')) tipologias_escribir(tip.filter(t => t.codigo !== 'BDS'));
+    } catch (e) { console.error('breakdown_migrar', e); }
+}
+
+/** La tipología GC (Gestión de Calidad) y sus tipos de novedad se eliminaron del catálogo. Idempotente; solo almacén local.
+ *  Las novedades ya registradas se conservan como historial. */
+const GC_TIPOS_NOVEDAD = ['ACTA_ERRADA', 'ACTA_RETRASO_ENVIO', 'ORDEN_SERVICIO_ERRADA', 'ORDEN_SERVICIO_RETRASO_ENVIO', 'PAGO_FACTURA_ERRADO', 'PAGO_FACTURA_RETRASADO'];
+function gc_eliminar() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    try {
+        const custom = db_leer('novedades_custom') || {};
+        const hay = GC_TIPOS_NOVEDAD.filter(k => k in custom);
+        if (hay.length) { hay.forEach(k => { delete custom[k]; }); db_escribir('novedades_custom', custom); }
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'GC')) tipologias_escribir(tip.filter(t => t.codigo !== 'GC'));
+    } catch (e) { console.error('gc_eliminar', e); }
+}
+
+/** OSL (Operador de Servicios Logísticos) dejó de ser una tipología: es un actor que reporta novedades puntuales.
+ *  Lo que usaba la tipología OSL pasa a OPR. Idempotente; solo almacén local. */
+function osl_quitar_tipologia() {
+    if ((typeof be_configurado === 'function' && be_configurado()) || (typeof be_activo === 'function' && be_activo())) return;
+    const usa = o => o && typeof o === 'object' && (o.tipologia === 'OSL' || (Array.isArray(o.tipologias) && o.tipologias.includes('OSL')));
+    const cambia = o => {
+        if (o.tipologia === 'OSL') o.tipologia = 'OPR';
+        if (Array.isArray(o.tipologias)) o.tipologias = array_unique(o.tipologias.map(x => x === 'OSL' ? 'OPR' : x));
+    };
+    try {
+        ['novedades_custom', 'novedades'].forEach(nombre => {
+            const col = db_leer(nombre) || {}; let hay = false;
+            Object.values(col).forEach(o => { if (usa(o)) { cambia(o); hay = true; } });
+            if (hay) db_escribir(nombre, col);
+        });
+        const notif = db_leer('notificaciones') || {}; let hayN = false;
+        Object.values(notif).forEach(l => (Array.isArray(l) ? l : [l]).forEach(x => { if (x && x.tipologia === 'OSL') { x.tipologia = 'OPR'; hayN = true; } }));
+        if (hayN) db_escribir('notificaciones', notif);
+        const tip = tipologias_todas();
+        if (tip.some(t => t.codigo === 'OSL')) tipologias_escribir(tip.filter(t => t.codigo !== 'OSL'));
+    } catch (e) { console.error('osl_quitar_tipologia', e); }
 }
 
 // ══ enrutamiento.php ═══════════════════════════════════════════════════════════════════════════════════════════════════

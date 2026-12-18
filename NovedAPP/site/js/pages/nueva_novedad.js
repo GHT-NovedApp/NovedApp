@@ -102,19 +102,22 @@
     <span class="nn-meta-fecha" id="nn-fecha-live"></span>
   </div>
 
-  <!-- HEADER BAR: título + EXP ID + Despacho -->
+  <!-- HEADER BAR: título + a la derecha Despacho y EXP ID, que solo aparecen si el tipo de novedad los pide -->
   <div class="nn-header-bar">
-    <h2>Registrar Novedad o Evento de Riesgo</h2>
-    <div class="hb-sep"></div>
-    <div class="nn-header-field">
-      <label for="exp_id">EXP ID</label>
-      <input class="nn-x3" type="text" name="exp_id" id="exp_id" placeholder="EXP-00000">
-    </div>
-    <div class="hb-sep"></div>
-    <div class="nn-header-field">
-      <label>Despacho</label>
-      <input class="nn-x4" type="date" name="fecha_despacho" id="fecha_despacho">
-      <input class="nn-x5" type="time" name="hora_despacho"  id="hora_despacho">
+    <h2>Registrar Novedad</h2>
+    <div class="nn-header-der">
+      <div class="nn-header-field hidden" id="despacho-campo">
+        <label for="fecha_despacho">Despacho</label>
+        <input class="nn-x4" type="date" name="fecha_despacho" id="fecha_despacho" disabled>
+        <input class="nn-x5" type="text" name="hora_despacho" id="hora_despacho" disabled inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM"
+               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" aria-label="Hora de despacho (24 horas)"
+               oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d">
+      </div>
+      <div class="hb-sep hidden" id="hb-sep-der"></div>
+      <div class="nn-header-field hidden" id="exp-id-campo">
+        <label for="exp_id">EXP ID</label>
+        <input class="nn-x3" type="text" name="exp_id" id="exp_id" placeholder="EXP-00000" disabled>
+      </div>
     </div>
   </div>
 
@@ -159,7 +162,29 @@
     </div>
   </div>
 
-  <!-- FILA: Dirigido a — ancho completo -->
+  <!-- FILA 2: Causa (solo si el tipo la tiene) | Descripción -->
+  <div class="nn-fila nn-fila--causa">
+    <div id="select-causal-container" class="hidden nn-card nn-x8">
+      <div class="nn-card-body">
+        <label class="nn-x11" for="causal">Causa</label>
+        <select class="nn-x12" id="causal" name="causal">
+          <option value="">Seleccione una causa...</option>
+        </select>
+      </div>
+    </div>
+    <div class="nn-card nn-x8">
+      <div class="nn-card-head"><span class="nn-card-head-title">Descripción de la Novedad</span></div>
+      <div class="nn-card-body nn-x9">
+        <textarea id="descripcion" name="descripcion" class="form-control nn-x10" required
+                  placeholder="Describa detalladamente la novedad..."
+                  onfocus="this.style.borderColor='var(--secondary-color)'"
+                  onblur="this.style.borderColor='#dde3d9'"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILA 3: Dirigido a (compacto) | Información Adicional -->
+  <div class="nn-fila nn-fila--dest">
   <div id="respondentes-container" class="hidden">
     <div class="nn-card nn-x1">
       <div class="nn-card-head">
@@ -169,18 +194,18 @@
       <div class="nn-card-body">
         <div class="nn-x20">
           <div>
-            <span class="dest-label">Actor Responsable <span class="req">*</span></span>
+            <span class="dest-label">Tipo de Actor <span class="req">*</span></span>
             <select id="sel-actor-resp" class="dest-sel">
-              <option value="">Seleccione un actor...</option>
+              <option value="">Seleccione un tipo de actor...</option>
             </select>
           </div>
           <div>
-            <span class="dest-label">Usuario Principal <span class="req">*</span></span>
+            <span class="dest-label">Actor <span class="req">*</span></span>
             <div class="cb" id="cb-usuario-resp">
-              <input type="text" id="usuario_resp_buscar" class="dest-sel cb__input" role="combobox" aria-expanded="false" aria-controls="usuario_resp_lista" aria-autocomplete="list" aria-label="Usuario principal: escribe para buscar" autocomplete="off" spellcheck="false" placeholder="Seleccione primero un actor..." disabled>
+              <input type="text" id="usuario_resp_buscar" class="dest-sel cb__input" role="combobox" aria-expanded="false" aria-controls="usuario_resp_lista" aria-autocomplete="list" aria-label="Actor: escribe para buscar" autocomplete="off" spellcheck="false" placeholder="Seleccione primero un tipo de actor..." disabled>
               <ul id="usuario_resp_lista" class="cb__lista" role="listbox" aria-label="Empresas y sedes" hidden></ul>
               <select id="sel-usuario-resp" class="cb__select" tabindex="-1" aria-hidden="true" disabled>
-                <option value="">Seleccione primero un actor...</option>
+                <option value="">Seleccione primero un tipo de actor...</option>
               </select>
             </div>
             <input type="hidden" name="destinatario_principal" id="destinatario-principal" value="">
@@ -224,27 +249,7 @@
     </div>
   </div>
 
-  <!-- FILA: Descripcion (65%) | Info Adicional (35%) -->
-  <div class="nn-x7">
-
-    <!-- COL IZQUIERDA: Descripcion + Causal -->
-    <div class="nn-card nn-x8">
-      <div class="nn-card-head"><span class="nn-card-head-title">Descripción del Evento</span></div>
-      <div class="nn-card-body nn-x9">
-        <textarea id="descripcion" name="descripcion" class="form-control nn-x10" required
-                  placeholder="Describa detalladamente el evento..."
-                  onfocus="this.style.borderColor='var(--secondary-color)'"
-                  onblur="this.style.borderColor='#dde3d9'"></textarea>
-        <div id="select-causal-container" class="hidden">
-          <label class="nn-x11">Causal</label>
-          <select class="nn-x12" id="causal" name="causal">
-            <option value="">Seleccione una causa...</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    <!-- COL DERECHA: Informacion Adicional vertical -->
+    <!-- Información Adicional -->
     <div class="nn-card nn-x8">
       <div class="nn-card-head"><span class="nn-card-head-title">Información Adicional</span></div>
       <div class="nn-card-body nn-x13">
@@ -271,7 +276,6 @@
         </div>
       </div>
     </div>
-
   </div>
 
   <!-- Campos ocultos grupos -->
@@ -380,13 +384,13 @@
       <div>
         <div class="nn-x44">Tiempos del Proceso</div>
         <div class="nn-x45">
-          <div class="campo-inline"><label>Hora Reporte</label><input type="time" id="g_hora_reporte" name="hora_reporte" class="form-control"></div>
-          <div class="campo-inline"><label>Hora Est. Arribo</label><input type="time" id="g_hora_est_arribo" name="hora_est_arribo" class="form-control"></div>
-          <div class="campo-inline"><label>Arribo</label><input type="time" id="g_arribo" name="arribo" class="form-control"></div>
-          <div class="campo-inline"><label>Llegada</label><input type="time" id="g_llegada" name="llegada" class="form-control"></div>
-          <div class="campo-inline"><label>Inicio Cargue</label><input type="time" id="g_inicio_cargue" name="inicio_cargue" class="form-control"></div>
-          <div class="campo-inline"><label>Fin Cargue</label><input type="time" id="g_fin_cargue" name="fin_cargue" class="form-control"></div>
-          <div class="campo-inline"><label>Salida</label><input type="time" id="g_salida" name="salida" class="form-control"></div>
+          <div class="campo-inline"><label>Hora Reporte</label><input type="text" id="g_hora_reporte" name="hora_reporte" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Hora Est. Arribo</label><input type="text" id="g_hora_est_arribo" name="hora_est_arribo" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Arribo</label><input type="text" id="g_arribo" name="arribo" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Llegada</label><input type="text" id="g_llegada" name="llegada" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Inicio Cargue</label><input type="text" id="g_inicio_cargue" name="inicio_cargue" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Fin Cargue</label><input type="text" id="g_fin_cargue" name="fin_cargue" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
+          <div class="campo-inline"><label>Salida</label><input type="text" id="g_salida" name="salida" class="form-control" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato de 24 horas, por ejemplo 14:30" oninput="var d=this.value.replace(/[^0-9]/g,'').slice(0,4);this.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d"></div>
         </div>
       </div>
       <div>
@@ -469,12 +473,25 @@
             'Placa': ['terrestre', 'placa'], 'EAI': ['terrestre', 'eai'], 'UC': ['terrestre', 'uc'], 'OTA': ['terrestre', 'ota'],
             'MAWB': ['aereo', 'mawb'], 'HAWB': ['aereo', 'hawb'], 'Vuelo': ['aereo', 'num_vuelo'],
             'Piezas Reservadas': ['aereo', 'piezas_reservadas'], 'Cajas Reservadas': ['aereo', 'cajas_reservadas'] };
+        /** Despacho y EXP ID solo existen en el formulario cuando el tipo de novedad los pide: visibles, habilitados y obligatorios
+         *  (en Despacho, la fecha; la hora es opcional); si no, ocultos, vacíos y deshabilitados. */
+        function mostrarEncabezado(id, si) {
+            const w = $(id + '-campo'); if (!w) return;
+            w.classList.toggle('hidden', !si);
+            w.querySelectorAll('input').forEach(i => { i.disabled = !si; if (!si) i.value = ''; });
+            const p = w.querySelector('input'); if (p) p.required = !!si;
+            const sep = $('hb-sep-der'), d = $('despacho-campo'), e = $('exp-id-campo');
+            if (sep && d && e) sep.classList.toggle('hidden', d.classList.contains('hidden') || e.classList.contains('hidden'));
+        }
+        const mostrarExpId = si => mostrarEncabezado('exp-id', si);
+        const mostrarDespacho = si => mostrarEncabezado('despacho', si);
         function prepararInfoNecesaria(nov) {
             const body = $('info-extra-body'), box = $('info-extra-box');
             body.innerHTML = ''; _infoGrupo = [];
             (nov.info_necesaria || []).forEach(c => {
                 const nombre = c.nombre, m = Object.prototype.hasOwnProperty.call(INFO_MAP, nombre) ? INFO_MAP[nombre] : null;
-                if (nombre === 'EXP ID') { const e = $('exp_id'); if (e) e.required = true; return; }
+                if (nombre === 'EXP ID') { mostrarExpId(true); return; }
+                if (nombre === 'Despacho') { mostrarDespacho(true); return; }
                 if (m) {
                     const sel = (nov.campos_grupo || {})[m[0]];
                     if (!sel || sel.indexOf(m[1]) !== -1) _infoGrupo.push({ nombre: nombre, grupo: m[0], campo: m[1] });
@@ -502,7 +519,7 @@
                 const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'campo_custom_nombre[]'; hid.value = nombre;
                 wrap.appendChild(lb); wrap.appendChild(hid); wrap.appendChild(inp); body.appendChild(wrap);
             });
-            const sub = box.querySelector('.nn-sub'); if (sub) sub.textContent = hayObligatorios ? 'Información del evento (* obligatorio)' : 'Información del evento (opcional)';
+            const sub = box.querySelector('.nn-sub'); if (sub) sub.textContent = hayObligatorios ? 'Información de la novedad (* obligatorio)' : 'Información de la novedad (opcional)';
             box.classList.toggle('hidden', !body.children.length);
             // Qué adjuntar: indicación junto a «Adjuntar evidencia» (el adjunto sigue siendo voluntario salvo que el tipo lo exija)
             const guia = $('adjunto-guia');
@@ -515,7 +532,7 @@
             const g0 = $('adjunto-guia'); if (g0) { g0.hidden = true; g0.textContent = ''; }
             aplicarCamposGrupo({});
             const ib = $('info-extra-body'); if (ib) { ib.innerHTML = ''; _infoGrupo = []; $('info-extra-box').classList.add('hidden'); }
-            const ex = $('exp_id'); if (ex) ex.required = false;
+            mostrarExpId(false); mostrarDespacho(false);
             ['terrestre', 'aereo', 'tiempos'].forEach(g => activarPill(g, false));
             const rc = $('respondentes-container'); if (rc) rc.classList.add('hidden');
             _destinatarios = []; actualizarUI_destinatarios();   // al cambiar de tipo no se arrastran destinatarios del anterior
@@ -549,7 +566,7 @@
             const listaEtiq = hayEtiq ? etiq : Array.from(new Set(USUARIOS_ACTIVOS.map(u => u.tipo_actor))).sort();
             [['sel-actor-resp', filtrados, usuarios], ['sel-actor-extra', listaEtiq, usrEtiq]].forEach(cfg => {
                 const sel = $(cfg[0]); if (!sel) return;
-                sel.innerHTML = '<option value="">Seleccione un actor...</option>';
+                sel.innerHTML = '<option value="">Seleccione un tipo de actor...</option>';
                 cfg[1].forEach(actor => {
                     const u2 = cfg[2].filter(u => u.tipo_actor === actor);
                     const o = document.createElement('option'); o.value = actor;
@@ -558,7 +575,7 @@
                 });
             });
             const bAdd = $('btn-agregar-mas'); if (bAdd) bAdd.hidden = !listaEtiq.length;
-            const su = $('sel-usuario-resp'); if (su) { su.innerHTML = '<option value="">Seleccione primero un actor...</option>'; su.disabled = true; }
+            const su = $('sel-usuario-resp'); if (su) { su.innerHTML = '<option value="">Seleccione primero un tipo de actor...</option>'; su.disabled = true; }
             const se = $('sel-usuario-extra'); if (se) { se.innerHTML = '<option value="">Seleccione primero actor...</option>'; se.disabled = true; }
             const pm = $('panel-agregar-mas'); if (pm) pm.style.display = 'none';
             _destinatarios = []; actualizarUI_destinatarios();
@@ -662,11 +679,11 @@
             cargarCausales(causales); cargarRespondentes(actores, usuarios, etiq, usuariosEtiq);
         });
 
-        // ── Listas con búsqueda mientras se escribe: «Tipo de Novedad» y «Usuario Principal» ───────────────────────────────
+        // ── Listas con búsqueda mientras se escribe: «Tipo de Novedad» y «Actor» ───────────────────────────────
         // El <select> real sigue siendo la fuente de datos (opciones, valor, evento change); esto es solo la interfaz de búsqueda.
         // cfg: { selectId, inputId, listId, requerido, mensaje, placeholderDeOpcion }
         //   requerido: el campo bloquea el envío mientras no se elija una opción (mensaje = texto del aviso del navegador).
-        //   placeholderDeOpcion: el texto de ayuda es el de la primera opción del <select> («Seleccione primero un actor…»).
+        //   placeholderDeOpcion: el texto de ayuda es el de la primera opción del <select> («Seleccione primero un tipo de actor…»).
         // Para cambiar el valor desde código: sel.value = x; sel.dispatchEvent(new Event('cb:sync')).
         function crearCombo(cfg) {
             const sel = $(cfg.selectId), inp = $(cfg.inputId), ul = $(cfg.listId);
@@ -780,7 +797,7 @@
             });
             selU.disabled = false;
         }
-        // «Usuario Principal»: no se listan personas sino la empresa o sede del actor, con su sigla (ej. «FS - Flores Santa Mónica»).
+        // «Actor»: no se listan personas sino la empresa o sede del actor, con su sigla (ej. «FS - Flores Santa Mónica»).
         // Una entrada por sede activa de cada organización; si la organización tiene una sigla propia que no es de una sede, otra entrada con
         // todos sus usuarios; y si no tiene sedes ni sigla, solo el nombre. Cada entrada agrupa a los usuarios activos con permiso de vista
         // sobre esa sede (sin sedes restringidas = ven todas).
@@ -1044,7 +1061,7 @@
             const tipoSel = $('tipo_novedad').value, cat0 = CATALOGO[tipoSel] || {};
             const hayActores = !$('respondentes-container').classList.contains('hidden');
             if (tipoSel && hayActores && cat0.requiere_respuesta !== false && !_destinatarios.some(d => d.principal && !d.externo)) {
-                e.preventDefault(); errorEnvio('Elige a quién va dirigida la novedad (en «Dirigido a»: el actor y el usuario).'); return;
+                e.preventDefault(); errorEnvio('Elige a quién va dirigida la novedad (en «Dirigido a»: el tipo de actor y el actor).'); return;
             }
             if (terrestreExigido()) {
                 let dt = {}; try { dt = JSON.parse($('datos-terrestre-json').value || '{}'); } catch (x) { /* vacío */ }
@@ -1109,7 +1126,14 @@
         const claves_op_activas = tipos_op_activos.map(t => t.clave);
         if (op && claves_op_activas.includes(op)) ops.push(op);   // solo tipos de operación activos
         if (!ops.length) return { render: true, error_info: 'Elige el tipo de operación.' };
-        if (T(P.descripcion) === '') return { render: true, error_info: 'Describe el evento: la descripción es obligatoria.' };
+        if (T(P.descripcion) === '') return { render: true, error_info: 'Describe la novedad: la descripción es obligatoria.' };
+        if (T(P.hora_despacho) !== '' && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(T(P.hora_despacho))) return { render: true, error_info: 'La hora de despacho debe estar en formato de 24 horas (HH:MM), por ejemplo 14:30.' };
+
+        const HORA24 = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+        for (const [k, et] of [['hora_reporte', 'Hora Reporte'], ['hora_est_arribo', 'Hora Est. Arribo'], ['arribo', 'Arribo'], ['llegada', 'Llegada'],
+            ['inicio_cargue', 'Inicio Cargue'], ['fin_cargue', 'Fin Cargue'], ['salida', 'Salida']]) {
+            if (T(P[k]) !== '' && !HORA24.test(T(P[k]))) return { render: true, error_info: 'La hora «' + et + '» debe estar en formato de 24 horas (HH:MM), por ejemplo 14:30.' };
+        }
 
         const datos = { Descripcion: T(P.descripcion) };
         [['Eje', cat.eje || ''], ['Tipo', cat.tipo_cls || ''], ['Subtipo', cat.subtipo || ''], ['Nombre', tipo.split('_').join(' ')]].forEach(([k, v]) => {
@@ -1168,6 +1192,7 @@
         }
         (cat.info_necesaria || []).forEach(inf => {
             const nom = T(inf.nombre);
+            if (nom === 'Despacho') { if (T(P.fecha_despacho) === '') faltantes.push('Fecha de despacho'); return; }   // viaja en fecha_despacho / hora_despacho, no en datos
             if (nom !== '' && empty_(datos[nom])) faltantes.push(nom);
         });
         (cat.campos || []).forEach(c => {   // campos del formulario: solo bloquean los marcados como obligatorios
@@ -1258,7 +1283,7 @@
 
     NA.pages = NA.pages || {};   // este script carga antes que app.js
     NA.pages['nueva_novedad'] = {
-        title: 'Registrar Novedad o Evento de Riesgo',
+        title: 'Registrar Novedad',
         css: ['formulario.css', 'nueva_novedad.css'],
         render, mount, post,
     };

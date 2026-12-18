@@ -55,7 +55,7 @@ function notif_items_html() {
 function header_html(ruta) {
     const nNo = storage_contar_no_leidas(SESSION.usuario);
     const paramActiva = ['admin_usuarios', 'admin_organizaciones', 'admin_novedades', 'admin_operaciones', 'admin_tipologias', 'admin_permisos'].includes(ruta);
-    const dash = { administrador: ['dashboard_admin', 'Dashboard'], torre_control: ['dashboard_torre', 'Dashboard'], gestor: ['dashboard_gestor', 'Mis Novedades'] }[SESSION.perfil] || ['dashboard_reportante', 'Mis Novedades'];
+    const dash = { administrador: ['dashboard_admin', 'Panel de Novedades'], torre_control: ['dashboard_torre', 'Panel de Novedades'], gestor: ['dashboard_gestor', 'Mis Novedades'] }[SESSION.perfil] || ['dashboard_reportante', 'Mis Novedades'];
     const items = [];
     if (tiene_capacidad('ver_dashboard')) items.push({ href: R(dash[0]), txt: dash[1], cur: ruta === dash[0] });
     if (puede_parametrizar()) items.push({ href: R(parametrizacion_primera_seccion()), txt: 'Parametrización', cur: paramActiva });
@@ -200,8 +200,7 @@ NA.pages.login = {
         return '<div class="login-shell">' +
             '<div class="login-brand">' + FIGURA +
             '<div class="login-brand__marca"><img class="login-brand__logo" src="assets/logo_ght.jpeg" alt="GHT"><p class="login-brand__empresa">Growers Hub Trading</p></div>' +
-            '<div class="login-brand__centro"><p class="login-brand__lema">Novedades operativas,<br>resueltas a tiempo.</p><span class="login-brand__linea"></span></div>' +
-            '<p class="login-brand__pie">NovedApp · Sistema de Novedades</p></div>' +
+            '<div class="login-brand__centro"><p class="login-brand__lema">NovedApp</p></div></div>' +
             '<div class="login-card"><div class="login-logo-movil"><img src="assets/logo_ght.jpeg" alt="GHT Growers Hub Trading"></div>' +
             '<h1 class="login-card__titulo">NovedApp</h1><p class="login-card__sub">Ingrese sus credenciales para acceder al sistema.</p>' +
             (error ? '<div class="alert alert--error" role="alert">' + h(error) + '</div>' : '') +
@@ -442,6 +441,9 @@ async function na_iniciar() {
     try { erc_pendientes_resolver(); } catch (e) { console.error('erc_pendientes_resolver', e); }
     try { erc_areas_a_ght(); } catch (e) { console.error('erc_areas_a_ght', e); }
     try { cargos_sembrar(); } catch (e) { console.error('cargos_sembrar', e); }
+    breakdown_migrar();
+    gc_eliminar();
+    osl_quitar_tipologia();
     if (be_configurado()) {
         document.getElementById('app').innerHTML = '<main class="container"><p style="padding:2rem;text-align:center;color:#64748b">Conectando con el servidor…</p></main>';
         try { await be_arrancar(); }

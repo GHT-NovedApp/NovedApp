@@ -16,7 +16,8 @@
 
     const ACTORES_VALIDOS = ['7K', 'AdA', 'AdC', 'BDS', 'CECO', 'CEDI', 'EAI', 'EAI_TERCEROS', 'EI', 'ENTIDADES_GOBIERNO', 'EXTERNO', 'GHT', 'OCA', 'OCM', 'OSL', 'OSV',
         'OTA', 'OTM', 'OTT', 'OTT_TERCEROS', 'SPX', 'TTE_INBOUND_DESTINO', 'UC'];
-    const TIPOLOGIAS = ['SST', 'BDS', 'OSL', 'GC', 'OPR', 'SEG'];
+    // BDS (Breakdown Services) ya no es una tipología: es un actor que atiende los tipos que antes la usaban.
+    const TIPOLOGIAS = ['SST', 'OPR', 'SEG'];   // OSL es un actor, no una tipología   // GC (Gestión de Calidad) se eliminó: sus tipos ya no se generan
     const GRUPOS = {
         terrestre: ['ott', 'placa', 'conductor', 'auxiliar', 'cedula', 'ota', 'uc', 'eai'],
         aereo: ['mawb', 'hawb', 'num_vuelo', 'ota_aereo', 'piezas_reservadas', 'cajas_reservadas', 'piezas_recibidas', 'cajas_recibidas'],
@@ -215,10 +216,12 @@
             const titulo = nombreDe.get(k);
             const prev = base[k] || {};
             const L = String(r[11]).trim().toUpperCase();
+            if (L === 'GC') return;   // tipología eliminada: no se genera el tipo
             const tipologia = TIPOLOGIAS.includes(L) ? L : (TIPOLOGIAS.includes(prev.tipologia) ? prev.tipologia : 'OPR');
-            if (L && !TIPOLOGIAS.includes(L)) tipOtro++;
+            if (L && L !== 'BDS' && !TIPOLOGIAS.includes(L)) tipOtro++;
             const eje = canon[N.normClave(r[5])] || N.titulo(r[5]), tcls = canon[N.normClave(r[7])] || N.titulo(r[7]), sub = canon[N.normClave(r[9])] || N.titulo(r[9]);
-            const respondentes = (resp.get(k) && resp.get(k).length) ? resp.get(k) : (prev.respondentes || []).filter(a => ACTORES_VALIDOS.includes(a));
+            let respondentes = (resp.get(k) && resp.get(k).length) ? resp.get(k) : (prev.respondentes || []).filter(a => ACTORES_VALIDOS.includes(a));
+            if (L === 'BDS' && !respondentes.includes('BDS')) respondentes = respondentes.concat('BDS');   // lo que antes era tipología BDS lo atiende el actor BDS
             const reportantes = (rep.get(k) && rep.get(k).length) ? rep.get(k) : (prev.actores_reportantes || []).filter(a => ACTORES_VALIDOS.includes(a));
             const [dTxt0, adj0] = datos.get(k) || ['', ''];
             const dTxt = String(dTxt0), adj = String(adj0);
@@ -233,8 +236,10 @@
             const terr = Boolean(prev.involucra_terrestre) || tiene('ott', 'conductor', 'placa');
             const vuelo = Boolean(prev.involucra_vuelo) || tiene('mawb', 'hawb');
             const campos = [];
+            const pideDespacho = tiene('fechadespacho');   // «Fecha despacho»: no es un campo de texto, activa Despacho en el encabezado del formulario
             partes.forEach(p => {
                 const c = p.toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (c === 'fechadespacho') return;
                 if (terr && EN_MODAL.terrestre.has(c)) return;
                 if (vuelo && EN_MODAL.aereo.has(c)) return;
                 campos.push({ nombre: legible(p), tipo: 'text', requerido: false });
@@ -268,7 +273,7 @@
                 involucra_terrestre: terr, involucra_vuelo: vuelo, involucra_tiempos: false,
                 notificar_admin: true, notificar_torre: true,
                 actores_reportantes: reportantes, actores_respondentes: respondentes, actores_etiquetables: respondentes,
-                causales: listaCausas, campos_grupo: cg, campos, info_necesaria: [],
+                causales: listaCausas, campos_grupo: cg, campos, info_necesaria: pideDespacho ? [{ nombre: 'Despacho', tipo: 'text' }] : [],
                 activo: true, datos_minimos: campos.map(c => c.nombre).join(', '),
                 creado_por: 'catalogo V6.19', fecha_creacion: ahora,
             };

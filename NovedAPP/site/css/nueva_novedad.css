@@ -64,6 +64,7 @@
 .nn-header-field {
   display:flex; align-items:baseline; gap:.35rem; flex-shrink:0;
 }
+.nn-header-der { margin-left:auto; display:flex; align-items:center; gap:1.5rem; }
 .nn-header-field label {
   font-size:.75rem; font-weight:800; color:var(--primary-color);
   text-transform:uppercase; letter-spacing:.06em;
@@ -541,3 +542,27 @@
 .cb__op[aria-selected="true"] { font-weight:700; color:var(--primary-color); }
 .cb__vacio { padding:.6rem .7rem; font-size:.85rem; color:var(--text-muted); }
 @media (pointer: coarse) { .cb__op { min-height:44px; display:flex; align-items:center; } }
+
+/* ══ Distribución sin desplazamiento ═════════════════════════════════════════════════════════════════════════════════
+ * Fila 1: Clasificación (ancho completo)
+ * Fila 2: Causa (solo si el tipo la tiene) | Descripción de la novedad
+ * Fila 3: Dirigido a (compacto)            | Información adicional                                                    */
+.nn-fila { display:grid; gap:.5rem; margin-bottom:.5rem; align-items:stretch; }
+.nn-fila > .nn-card, .nn-fila > #respondentes-container > .nn-card { margin-bottom:0; }
+.nn-fila--causa { grid-template-columns:1fr 1fr; }   /* Causa y Descripción: cajas del mismo tamaño */
+.nn-fila--causa:has(#select-causal-container.hidden) { grid-template-columns:1fr; }
+.nn-fila--causa .nn-card-head, .nn-fila--dest > .nn-card .nn-card-head { display:none; }
+.nn-fila--causa .nn-x9 { height:100%; }
+.nn-fila--causa .nn-x10 { flex:1 1 auto; height:auto; min-height:84px; }
+.nn-fila--dest { grid-template-columns:1.25fr 1fr; }
+.nn-fila--dest:has(#respondentes-container.hidden) { grid-template-columns:1fr; }
+.nn-fila--dest > #respondentes-container { display:flex; }
+.nn-fila--dest > #respondentes-container.hidden { display:none; }
+.nn-fila--dest > #respondentes-container > .nn-card { flex:1; }
+.nn-fila--dest .nn-x20 { grid-template-columns:1fr 1fr; gap:.4rem .5rem; }
+.nn-fila--dest .nn-x20 .dest-add-btn { grid-column:1 / -1; justify-self:start; margin-top:.6rem; }   /* aire entre la fila de selectores y «Etiquetar otro actor» */
+.nn-fila--dest #respondentes-container .nn-card-head { flex-wrap:wrap; gap:.1rem .5rem; }
+@media (max-width: 900px) {
+  .nn-fila--causa, .nn-fila--dest { grid-template-columns:1fr; }
+  .nn-fila--dest .nn-x20 { grid-template-columns:1fr; }
+}

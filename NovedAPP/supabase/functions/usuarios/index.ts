@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     }
     const perfil = esAdmin ? d.perfil : (previo?.perfil ?? d.perfil);
     const activo = previo ? (d.activo === undefined ? previo.activo : !!d.activo) : true;
-    const puedeParam = esAdmin ? (perfil === "torre_control" && !!d.puede_parametrizar) : (previo?.puede_parametrizar ?? false);
+    const puedeParam = esAdmin ? (perfil !== "administrador" && !!d.puede_parametrizar) : (previo?.puede_parametrizar ?? false);
     if (previo && usuario === yo.yo && !activo) throw new ErrorHttp(409, "No puedes inactivar tu propia cuenta.");
     if (previo && previo.perfil === "administrador" && previo.activo && (perfil !== "administrador" || !activo)) {
       const { count } = await servicio.from("usuario").select("nombre_usuario", { count: "exact", head: true })

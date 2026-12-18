@@ -185,7 +185,7 @@ function dash_montar_sedes(raiz) {
 
 // ══ Administrador ════════════════════════════════════════════════════════════════════════════════════════════════════
 NA.pages.dashboard_admin = {
-    title: 'Dashboard',
+    title: 'Panel de Novedades',
     css: ['indicadores.css', 'dashboard.css', 'formulario.css', 'detalle_novedad.css', 'panel_detalle.css'],
     render(ctx) {
         verificar_sesion();

@@ -12,7 +12,7 @@
     const AN_CAMPOS_PRE = {
         Terrestre: ['OTT', 'Conductor', 'Auxiliar', 'Cedula', 'Placa', 'EAI', 'UC', 'OTA'],
         Aereo: ['MAWB', 'HAWB', 'Vuelo', 'Num. Cajas', 'Piezas Reservadas', 'Cajas Reservadas'],
-        General: ['EXP ID', 'Numero Guia', 'Cliente', 'Producto', 'Cantidad', 'Observaciones'],
+        General: ['EXP ID', 'Despacho', 'Numero Guia', 'Cliente', 'Producto', 'Cantidad', 'Observaciones'],
     };
 
     // Campos que ofrece cada grupo de informacion adicional (clave = name del input en nueva_novedad)
@@ -140,8 +140,8 @@
             '</div></div>' +
             '<div class="field-group"><label class="field-label" for="f-desc">Descripción<span class="an-x28">— Cuándo aplica esta novedad</span></label>' +
             '<textarea name="descripcion" id="f-desc" class="form-control" rows="4" placeholder="Describe cuándo aplica esta novedad..."></textarea></div>' +
-            '<div class="field-group"><label class="field-label" for="f-causales">Causales<span class="an-x28">— Una por línea</span></label><div class="an-x51">' +
-            '<textarea name="causales_texto" id="f-causales" class="form-control an-x52" rows="4" placeholder="FALLA_TECNICA&#10;ERROR_OPERARIO&#10;CONDICION_CLIMATICA"></textarea>' +
+            '<div class="field-group"><label class="field-label" for="f-causales">Causales <span class="req" aria-hidden="true">*</span><span class="an-x28">— Una por línea, mínimo una</span></label><div class="an-x51">' +
+            '<textarea name="causales_texto" id="f-causales" class="form-control an-x52" rows="4" aria-required="true" placeholder="FALLA_TECNICA&#10;ERROR_OPERARIO&#10;CONDICION_CLIMATICA"></textarea>' +
             '<span class="an-x53" id="badge-caus">0</span></div></div></div>' +
             '<div id="m-resumen" style="display:none;margin-top:.75rem;padding:.5rem .85rem;background:#f2f5f1;border-radius:6px;border:1px solid var(--border-color);font-size:.78rem;display:none">' +
             '<span class="an-x33">Clasificación: </span><span class="an-x34" id="m-res-text"></span></div></div>';
@@ -230,6 +230,8 @@
                 msg(false, 'El título y la tipología son obligatorios.');
             } else if (invalidas.length) {
                 msg(false, 'Una tipología elegida no existe o está inactiva: ' + invalidas.join(', ') + '.');
+            } else if (!String(d.causales_texto || '').split('\n').some(x => !empty_(trim(x)))) {
+                msg(false, 'Agrega al menos una causal: es obligatoria para guardar el tipo de novedad.');
             } else {
                 const tipologia = tipologias[0];
                 tipologias = [tipologia];
@@ -452,6 +454,11 @@
             if (!_mE.subtipo) return errorClasificacion('Selecciona el subtipo.');
             if (!_mE.nombre || _mE.nombre.split(/\s+/).length < 2) return errorClasificacion('Escribe el nombre de la novedad (Acción + Complemento).');
             if (!_mE.tipologias.length) return errorClasificacion('Selecciona la tipología.');
+            const fc = $('f-causales');
+            if (!fc || !fc.value.split('\n').some(l => l.trim() !== '')) {
+                if (fc) fc.focus();
+                return errorClasificacion('Escribe al menos una causal (una por línea): es obligatoria para continuar.');
+            }
             $('f-titulo-hidden').value = idDe(_mE.nombre);
             $('f-eje-hidden').value = _mE.eje; $('f-tipo-hidden').value = _mE.tipo; $('f-subtipo-hidden').value = _mE.subtipo;
             $('s2-resumen').textContent = _mE.eje + '  ' + _mE.tipo + '  ' + _mE.subtipo + '  ' + _mE.nombre + ' [' + _mE.tipologias.join(' / ') + ']';

@@ -63,7 +63,7 @@
 #respondentes-lista { background:#eef6ef; border:1px solid var(--secondary-color); border-radius:6px; padding:.85rem 1rem; }
 
 /* Causal selector */
-#select-causal-container { margin-top:1rem; }
+#select-causal-container { margin-top:0; }   /* en la fila Causa | Descripción debe alinear con la descripción */
 
 /* Form actions */
 .form-actions {
@@ -77,6 +77,7 @@
 @media (max-width: 700px) {
   .nn-header-bar { flex-wrap:wrap; gap:.6rem 1rem; }
   .nn-header-bar .hb-sep { display:none; }
+  .nn-header-der { margin-left:0; flex-wrap:wrap; gap:.6rem 1rem; }
   .nn-header-field { flex-shrink:1; flex-wrap:wrap; }
   .cascade-grid, .dest-grid { grid-template-columns:1fr !important; }
   [style*="grid-template-columns"] { grid-template-columns:1fr !important; }

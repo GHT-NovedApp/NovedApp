@@ -71,7 +71,7 @@ function detalle_html(novedad, parcial, nuevo) {
     }
     const causal = novedad.causal || novedad.causal1 || '', causal2 = novedad.causal2 || '';
     if (causal || causal2) {
-        o += '<div class="dn-x9">' + (causal ? '<span class="text-muted"><strong>Causal:</strong> ' + h(causal) + '</span>' : '') +
+        o += '<div class="dn-x9">' + (causal ? '<span class="text-muted"><strong>Causa:</strong> ' + h(causal) + '</span>' : '') +
             (causal2 ? '<span class="text-muted"><strong>Causa 2:</strong> ' + h(causal2) + '</span>' : '') + '</div>';
     }
 
@@ -86,7 +86,7 @@ function detalle_html(novedad, parcial, nuevo) {
         datos_vista[k] = v;
     });
     if (Object.keys(datos_vista).length) {
-        o += '<div class="dn-x10"><p class="dn-x11">Datos del Evento</p><div class="dn-x12">' + Object.keys(datos_vista).map(c => {
+        o += '<div class="dn-x10"><p class="dn-x11">Datos de la Novedad</p><div class="dn-x12">' + Object.keys(datos_vista).map(c => {
             const v = datos_vista[c];
             return '<div><span class="dn-x13">' + h(c) + '</span><span class="dn-x14">' + h(Array.isArray(v) ? v.join(', ') : v) + '</span></div>';
         }).join('') + '</div></div>';
