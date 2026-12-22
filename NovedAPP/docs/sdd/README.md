@@ -1,5 +1,7 @@
 # SDD de NovedApp
 
+NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades de GHT** para la cadena de exportación/importación y MVCS. El Excel cansa y no es amigable con el usuario. Contexto general del proyecto: [`intent.md`](../../../intent.md).
+
 Paquete de **Spec-Driven Development** de NovedApp, alineado con el alojamiento en **Azure**: **Azure App Service (una aplicación: sitio y Web API) + Azure SQL Database + Azure Blob Storage (adjuntos) + Key Vault + Application Insights + Azure Communication Services (correo, diferido)**, con el código en **GitHub**. El lenguaje es **JavaScript**: el sitio es el actual y el Web API se escribe en **Node.js**, ambos en una sola App Service. **No hay PHP.**
 
 **Versión 2.6 — 2026-11-25** (herramientas de datos en HTML/CSS/JS, GHT y EAI_TERCEROS como tipos de actor, usuarios sin empresa en «SIN ORGANIZACIÓN DEFINIDA», cargos y ajustes de interfaz). Antes: **versión 2.5** (500 usuarios activos, cerca de 50 simultáneos; corrige la 2.4). Antes: **versión 2.3** (una sola App Service, decisión D-014). Antes: **versión 2.2** (sobre la 2.1: diseño de adjuntos, decisión D-013, tareas T-070/T-073/T-074, tabla `Novedad_Adjunto` ampliada). Antes: **versión 2.1.** Parte de la v1.3 (Azure) y de `NovedApp_Infraestructura_Azure.docx`, y conserva todo lo funcional construido en noviembre en el prototipo:

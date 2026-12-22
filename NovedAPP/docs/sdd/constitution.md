@@ -9,13 +9,14 @@
   v2.4 - Enmienda 8: concurrencia objetivo 500 usuarios simultáneos; pruebas de carga con 600.
   v2.5 - Corrige la v2.4: la base son 500 usuarios ACTIVOS (registrados); los simultáneos son cerca de 50. Costos y pruebas de carga vuelven a la escala de 50 simultáneos.
   v2.6 - Art. I: las herramientas de datos de `tools/` son una página HTML/CSS/JS (sin PHP ni Python); enmienda 9.
+  v2.7 - Preámbulo alineado con intent.md: NovedApp reemplaza el Excel de gestión de novedades.
 -->
 
 # Constitución del Proyecto: NovedApp
 
 ## Preámbulo
 
-NovedApp es el sistema de **gestión de novedades operativas y eventos de riesgo** de GHT para la cadena de exportación/importación (fincas, CEDI, agencias de carga, transportadores, torre de control). Toda especificación, plan, tarea e implementación DEBE cumplir estos artículos. Las excepciones se documentan en el *Seguimiento de complejidad* del plan.
+NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades** de GHT para la cadena de exportación/importación y MVCS (fincas, CEDI, agencias de carga, transportadores, torre de control): gestiona novedades operativas y eventos de riesgo. El Excel cansa y no es amigable con el usuario. Toda especificación, plan, tarea e implementación DEBE cumplir estos artículos. Las excepciones se documentan en el *Seguimiento de complejidad* del plan.
 
 > **Nota de origen.** ✔ = ya se cumple en el prototipo actual (sitio en JavaScript). ➜ = meta del stack Azure, que se materializa en `plan.md` y `tasks.md`. ⚠ = propuesta pendiente de confirmar con el PO.
 

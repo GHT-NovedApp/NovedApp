@@ -17,6 +17,7 @@
   v2.4 - SC-010 sube a más de 500 usuarios simultáneos; decisión 30.
   v2.5 - SC-010: 500 usuarios activos y más de 50 simultáneos (corrige la v2.4); decisión 30 reescrita.
   v2.6 - Ajustes del prototipo (2026-11-25): GHT como tipo de actor (TDC y SEG son áreas), tipo EAI_TERCEROS, cargo precargado desde ERC, usuarios sin empresa conocida, UI móvil y accesible, Tipo de novedad buscable, filtros en cascada en Parametrización; decisiones 31-34.
+  v2.7 - Propósito y problema alineados con intent.md: NovedApp reemplaza el Excel de gestión de novedades de GHT (exportación/importación y MVCS).
 -->
 
 # Especificación Funcional: NovedApp — Gestión de Novedades Operativas
@@ -32,10 +33,9 @@
 | Estado | **Vigente (v2.1) — alojamiento en Azure; funcionalidad según el prototipo en JavaScript** |
 
 ### Planteamiento del problema
-En la cadena de exportación e importación (fincas, centros de distribución, agencias de carga, transportadores,
-torre de control) las novedades —retrasos, daños, accidentes, hurtos, errores documentales— se reportan sin un
-flujo común: no queda claro quién debe responder, qué información es obligatoria según el tipo de evento ni en
-qué estado va cada caso.
+NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades de GHT** para la cadena de
+exportación/importación y MVCS (fincas, centros de distribución, agencias de carga, transportadores, torre de control).
+El Excel es una herramienta que cansa y no es amigable con el usuario.
 
 ### Solución propuesta
 Una aplicación web interna donde cualquier actor autorizado **registra** una novedad con la información que su
