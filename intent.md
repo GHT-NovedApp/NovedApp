@@ -126,6 +126,21 @@ Supabase y GitHub Pages son **solo el prototipo**. El diseño objetivo, según e
 
 **Pendientes abiertos:** D-010 correo/DNS · D-011 visibilidad por sigla vs. «principal responde, copia observa» · D-012 producción «mínima» (~USD 90–120/mes) o «según SDD» (~USD 530–560/mes), región y red privada.
 
+## 9b. Incógnitas abiertas: guardado de archivos y envío de correos
+
+Son las dos decisiones de infraestructura que **aún no están cerradas**. Lo que existe hoy es solo el prototipo; el destino en Azure está diseñado pero no construido.
+
+| | Adjuntos (guardado de archivos) | Correos |
+|---|---|---|
+| **Hoy (prototipo)** | Supabase Storage, bucket privado `adjuntos`, máx. 10 MB, enlaces firmados de 2 min. En modo demostración solo se guarda el nombre | Edge Function `notificar-correo` con Resend; gratis 100/día y 3.000/mes. Sin dominio propio solo entrega al correo con que se registró la cuenta (`onboarding@resend.dev`) |
+| **Destino (SDD)** | **Azure Blob Storage** privado, nombre GUID, subida a través del Web API con validación por contenido, descarga con URL SAS corta, borrado de huérfanos y retención (D-013, tareas T-070 y T-073) | **Azure Communication Services Email**, cola `CorreoPendiente` y WebJob con reintentos, detrás de la interfaz `NotificadorCorreo` (D-010, T-071 y T-072) |
+| **Estado en Azure** | **Recomendada, pendiente de ratificación del PO.** No implementada | **Diferida.** La interfaz existe con implementación nula y `correo.habilitado = false` |
+| **Qué falta decidir** | Tipos, tamaño y retención definitivos; antivirus sí/no; si la subida directa con SAS será una evolución | Proveedor final (alternativas: SendGrid o Microsoft Graph), dominio propio, **quién configura el DNS (SPF, DKIM, DMARC)** y la fecha de activación |
+| **Valores de referencia** | JPG, PNG, PDF, Excel y Word; 10 MB por archivo; 5 por mensaje; se conservan mientras exista la novedad. Son parámetros de la tabla `Configuracion`, no código | Correo deshabilitado hasta que el PO lo active; un correo por persona (nadie ve las direcciones de los demás) cuando hay novedad nueva, respuesta o resolución |
+| **Bloquea el avance?** | No: son parámetros (T-024) | No: se puede salir con el correo apagado, solo con avisos dentro de la app |
+
+Dependencias de estas decisiones: región de Azure, suscripción y tenant, dominio propio y certificado, y red privada en producción (D-012). Detalle en `infraestructura.md` §3b, §9 y §13.
+
 ## 10. Principios no negociables (constitución)
 
 Modularidad (front separado en store/auth/app/pages) · contratos primero (OpenAPI antes de implementar; identificadores estables no se renombran con historial) · pruebas (meta 70 % de cobertura en el API; hoy el prototipo se verificó a mano, sin suite automática, T-007) · sin secretos en el repo (App Settings + Key Vault) · errores en español, en línea, sin `alert()`, sin exponer trazas · observabilidad (`/health`, `/health/ready`, alertas, auditoría de negocio) · seguridad por RBAC y cuatro permisos · accesibilidad y UI móvil.
