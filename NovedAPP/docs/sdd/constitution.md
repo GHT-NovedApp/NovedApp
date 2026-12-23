@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 2.6 | Phase: Constitution | Updated: 2026-11-25 -->
+<!-- SDD Artifact | Version: 2.8 | Phase: Constitution | Updated: 2026-12-23 -->
 <!-- Project: NovedApp -->
 <!-- Change Log:
   v1.0-1.3 - Constitución para Azure App Service + Azure SQL (con PHP).
@@ -10,6 +10,7 @@
   v2.5 - Corrige la v2.4: la base son 500 usuarios ACTIVOS (registrados); los simultáneos son cerca de 50. Costos y pruebas de carga vuelven a la escala de 50 simultáneos.
   v2.6 - Art. I: las herramientas de datos de `tools/` son una página HTML/CSS/JS (sin PHP ni Python); enmienda 9.
   v2.7 - Preámbulo alineado con intent.md: NovedApp reemplaza el Excel de gestión de novedades.
+  v2.8 - Enmienda 10: la versión de pruebas (GitHub Pages + Supabase) es un ambiente reconocido, no el destino; Art. IV y VII con las reglas de ese ambiente; el stack retirado pasa a «stack de pruebas».
 -->
 
 # Constitución del Proyecto: NovedApp
@@ -18,12 +19,14 @@
 
 NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades** de GHT para la cadena de exportación/importación y MVCS (fincas, CEDI, agencias de carga, transportadores, torre de control): gestiona novedades operativas y eventos de riesgo. El Excel cansa y no es amigable con el usuario. Toda especificación, plan, tarea e implementación DEBE cumplir estos artículos. Las excepciones se documentan en el *Seguimiento de complejidad* del plan.
 
+> **Dos ambientes (v2.8).** **Producción** = Azure (stack aprobado, abajo). **Pruebas** = GitHub Pages + Supabase (ver «Ambiente de pruebas»). Los artículos obligan a ambos; donde una regla solo se puede cumplir en Azure se marca ➜ y en pruebas se aplica su equivalente.
+>
 > **Nota de origen.** ✔ = ya se cumple en el prototipo actual (sitio en JavaScript). ➜ = meta del stack Azure, que se materializa en `plan.md` y `tasks.md`. ⚠ = propuesta pendiente de confirmar con el PO.
 
 ---
 
 ## Artículo I: Modularidad
-- ✔ El front separa reglas y persistencia (`js/store.js`), sesión (`js/auth.js`), enrutador (`js/app.js`) y una pantalla por archivo (`js/pages/`). Los datos oficiales se generan con herramientas versionadas en `tools/` (`erc`, `catalogo`, `sedes`, `empresas`), hechas solo con HTML, CSS y JavaScript que se ejecutan en el navegador (sin PHP ni Python).
+- ✔ El front separa reglas y persistencia (`js/store.js`), sesión (`js/auth.js`), enrutador (`js/app.js`) y una pantalla por archivo (`js/pages/`). Los datos oficiales se generan con herramientas versionadas en `tools/` (`erc`, `catalogo`, `sedes`, `empresas`), hechas solo con HTML, CSS y JavaScript que se ejecutan en el navegador (sin PHP ni Python), más tres scripts de Node en `tools/turso/` que leen la base de ERC (solo lectura). En `supabase/` viven, versionados, el esquema, la seguridad RLS, las funciones y la carga del ambiente de pruebas.
 - ➜ En Azure: una **sola aplicación** App Service sirve el **Web API** (`/api/v1`) y el sitio estático; la separación entre presentación (`web/`) y reglas de negocio y acceso a datos (`api/`, `shared/`) se mantiene **en el código**. El navegador NO consulta Azure SQL directamente.
 - ➜ El Web API se organiza por dominio: Identidad, Catálogos, Organizaciones y sedes, Novedades, Notificaciones, Correo, Reportes.
 - ➜ Las reglas puras (visibilidad por sede, transiciones de estado, obligatorios terrestres) se escriben **una sola vez en JavaScript** y se comparten entre el prototipo y el Web API para que no diverjan.
@@ -45,7 +48,8 @@ NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades*
 - ➜ Acceso a Azure SQL con **Managed Identity** (Microsoft Entra ID), sin usuario/contraseña de base de datos.
 - ➜ GitHub se autentica en Azure con **federación OIDC**; no se guardan credenciales en GitHub.
 - ➜ **Parámetros configurables** (decisión del PO, 2026-10-22): política de contraseñas, límites de adjuntos e integración de correo no se escriben en el código; viven en la tabla `Configuracion` y se leen desde el API. Valores de referencia: contraseña mínima 6; adjuntos jpg/png/pdf/xlsx/docx de 10 MB; correo deshabilitado hasta que el PO lo active.
-- ✔ Ignorados por git: `site/data/erc.local.js`, `tools/erc/usuarios*.json`, `.env`, `storage/*.json`.
+- ✔ Ignorados por git: `site/data/erc.local.js`, `cargos.local.js`, `empresas_erc.local.js`, `erc_actores.local.js`, `tools/erc/*.local.*`, `tools/erc/usuarios*.json`, `.env` y `.env.*` (salvo `.env.example`), `supabase/seed/seed.completo.local.js`, `supabase/seed/credenciales.local.csv` y `.claude/`.
+- ✔ **Pruebas (Supabase):** en el navegador solo van la URL del proyecto y la clave *publishable* (públicas por diseño; las protege RLS). La clave `service_role`/*secret*, el token de Turso (`TURSO_AUTH_TOKEN`) y la clave de Resend (`RESEND_API_KEY`) viven en variables de entorno de la terminal o en secretos de la función, **nunca** en el código ni en git.
 
 ## Artículo V: Manejo de errores
 - ➜ El Web API responde errores con `application/problem+json` (RFC 9457): código, mensaje accionable y `traceId`.
@@ -67,6 +71,8 @@ NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades*
 - ➜ Nunca llegan a producción cuentas de demostración (`admin/admin123`, `LOGIN_FILAS`); saneo de fórmulas en exportaciones CSV.
 - ➜ Escaneo de dependencias (`npm audit`, Dependabot) en cada PR.
 - Datos personales (nombre, cédula, teléfono, correo): TLS en tránsito y TDE en reposo; no se imprimen en logs ni se suben a git.
+- ✔ **Pruebas (Supabase):** la seguridad real es **RLS** en Postgres (funciones `app_perfil`, `app_nivel`, `novedad_visible`) y las Edge Functions, no el JavaScript del navegador; el registro público de Auth está cerrado y las cuentas las crea solo la función `usuarios`. El **sitio de GitHub Pages es público**: no puede contener datos de personas ni claves (los archivos `*.local.js` nunca se publican) y la carga inicial usa claves temporales aleatorias, no las de demostración. El **modo demostración** (sin backend) no es seguridad: no se usan datos reales.
+- ✔ El plan gratuito de Supabase no incluye copias de seguridad automáticas y se pausa por inactividad: **no se cargan datos reales de GHT** en la versión de pruebas hasta tener plan y respaldo (T-111).
 
 ## Artículo VIII: Rendimiento
 - Metas ⚠: dashboards **p95 < 2 s** con 10 000 novedades; lecturas del API **p95 < 500 ms**, escrituras **p95 < 800 ms**.
@@ -104,9 +110,22 @@ NovedApp es el aplicativo web que **reemplaza el Excel de gestión de novedades*
 | Infraestructura como código | Bicep | No |
 | Código y CI/CD | **GitHub** + GitHub Actions con OIDC (`ci`, `infra`, `deploy-app`, `db-migrate`) | No |
 
+### Ambiente de pruebas (v2.8)
+Existe para validar con usuarios antes de construir Azure. **No es el destino ni un stack alternativo de producción** (enmienda 10).
+
+| Capa | Tecnología de pruebas | Equivalente en producción |
+|------|----------------------|---------------------------|
+| Sitio | **GitHub Pages**: la demo de `main` en la raíz y la versión de pruebas en `/pruebas/`, publicadas por `.github/workflows/pages.yml` | App Service (sitio estático) |
+| Datos y reglas de acceso | **Supabase Postgres** con *Row Level Security* (`supabase/migrations/`) | Azure SQL + Web API (RBAC y visibilidad en el `WHERE`) |
+| Identidad | **Supabase Auth** (`usuario@novedapp.local` como identificador; registro público cerrado) | Cuentas propias con Argon2id + ERC |
+| Adjuntos | **Supabase Storage** (bucket privado `adjuntos`, enlaces firmados de 2 min) | Azure Blob + SAS |
+| Lógica de servidor | **Edge Functions** (`usuarios`, `notificar-correo`) | Web API Node.js |
+| Correo | **Resend** (plan gratuito) con interruptor en la tabla `configuracion` | Azure Communication Services |
+| Datos de ERC | Herramientas `tools/turso/` (Node) leen la base Turso en solo lectura con un token del `.env` y generan archivos locales | Cargadores `tools/carga/` y login contra ERC en el Web API |
+
 ### Stack retirado
 - PHP + Apache (XAMPP) con JSON en `storage/` (v1); se conserva solo como referencia funcional.
-- Supabase (Postgres/RLS, Auth, Storage, Edge Functions) y GitHub Pages: se usaron en el **prototipo**; quedan fuera del diseño (sus tablas, políticas y funciones se traducen a Azure SQL y al Web API).
+- Supabase como **destino de producción** (v2.0, enmienda 5): sigue descartado; solo se usa en el ambiente de pruebas.
 
 ### Proceso de cambio de stack
 Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre las especificaciones, (3) enmienda de esta constitución si afecta elementos no negociables.
@@ -126,3 +145,4 @@ Un cambio en el stack aprobado requiere: (1) ADR, (2) análisis de impacto sobre
 | 7 | 2026-11-24 | **Una sola aplicación App Service** (Web API + sitio estático) en lugar de dos Web Apps y dos planes; la separación pasa a ser de código | Decisión del PO (opción A, D-014): menor costo y complejidad con ~50 usuarios simultáneos |
 | 8 | 2026-11-24 | **Base de 500 usuarios activos** con **cerca de 50 simultáneos** (se mantiene la meta de más de 50 simultáneos); pruebas de carga con 75. *Corrige un cambio previo (v2.4) que había subido la concurrencia a 500* | Aclaración de la meta para el dimensionamiento; el PO debe ratificarla |
 | 9 | 2026-11-25 | **Herramientas de datos en JavaScript** (página `tools/index.html`, sin PHP ni Python); TDC y SEG pasan a ser áreas del tipo de actor **GHT**; nuevo tipo de organización **EAI_TERCEROS** | Coherencia con la decisión de no usar PHP (D-001) y con la estructura real de ERC |
+| 10 | 2026-12-23 | **Ambiente de pruebas reconocido:** GitHub Pages (`/pruebas/`) + Supabase (RLS, Auth, Storage, Edge Functions) + Resend, con sus reglas de secretos y seguridad (Art. IV y VII). Azure sigue siendo el único destino de producción; Supabase no se promueve a producción | La versión de pruebas ya está publicada y se usa para validar; el SDD antes la trataba solo como un prototipo ya retirado |

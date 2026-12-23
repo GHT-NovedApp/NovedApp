@@ -1,4 +1,4 @@
-<!-- SDD Artifact | Version: 2.6 | Phase: Tasks | Updated: 2026-11-25 -->
+<!-- SDD Artifact | Version: 2.8 | Phase: Tasks | Updated: 2026-12-23 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Plan: specs/001-novedapp/plan.md -->
 <!-- Change Log:
@@ -9,6 +9,7 @@
   v2.3 - T-004 y T-006 para una sola Web App (deploy-app); T-090 con la regla de no publicar datos reales en el sitio estático (D-014).
   v2.4 - T-091: prueba de rendimiento con 600 usuarios simultáneos (meta 500).
   v2.5 - T-091: prueba de rendimiento con 75 usuarios simultáneos (corrige la v2.4).
+  v2.8 - Línea base de diciembre y ambiente de pruebas (GitHub Pages + Supabase): Fase T (T-100…T-106 hechas, T-110…T-115 pendientes), US-019 y US-020 en la trazabilidad.
   v2.6 - Línea base: herramientas de datos en JavaScript (`tools/index.html`, sin PHP/Python), empresas de ERC, GHT y «sin organización definida», cargos, UI móvil y accesible; T-018 actualizada.
 -->
 
@@ -30,7 +31,7 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 | US-006 Detalle | ✅ | `detalle_novedad.js` |
 | US-007…US-011 Parametrización | ✅ con sigla, sedes, cédula y filtro múltiple de organización | `js/pages/admin_parametrizacion.js` |
 | US-012 Exportar | ✅ CSV (saneo: T-065) | `app.js` |
-| US-013 Adjuntos | ❌ en local solo se guarda el nombre (Azure Blob: T-070) | — |
+| US-013 Adjuntos | ✅ en pruebas (Supabase Storage) · ❌ en demostración solo el nombre · Azure Blob: T-070 | `backend.js`, `0003_storage_adjuntos.sql` |
 | US-014 Identidad ERC y login por sigla | ✅ con JSON local | `tools/js/erc.js`, `site/data/erc.local.js` |
 | US-015 Sedes | ✅ | `tools/js/sedes.js`, `store.js` |
 | US-016 Catálogo de 434 tipos | ✅ | `tools/js/catalogo.js`, `site/data/catalogo.js` |
@@ -38,6 +39,12 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 | US-018 Indicadores personales | ✅ | `dashboards.js` |
 | Herramientas de datos (v2.6) | ✅ página `tools/index.html` (HTML/CSS/JS, en el navegador): usuarios de ERC, sedes, catálogo y empresas de ERC | `tools/js/*.js` |
 | Ubicación de usuarios de ERC (v2.6) | ✅ sigla → sedes → empresas de ERC → GHT / «SIN ORGANIZACIÓN DEFINIDA»; TDC/SEG como GHT; cargo precargado | `store.js` (`empresas_erc_sembrar`, `erc_pendientes_resolver`, `erc_areas_a_ght`, `cargos_sembrar`) |
+| US-019 Sede destino y filtro de sedes (v2.8) | ✅ | `nueva_novedad.js`, `dashboards.js`, `store.js` |
+| US-020 Ambiente de pruebas (v2.8) | ✅ Pages + Supabase | `.github/workflows/pages.yml`, `supabase/`, `site/js/backend.js`, `backend-map.js`, `supabase-config.js` |
+| Catálogo y tipologías (v2.8) | ✅ BDS/OSL como actores, GC eliminada, causales obligatorias, Despacho según el tipo, 428 tipos | `supabase/migrations/0006…0009`, `supabase/seed/catalogo/`, `admin_parametrizacion.js` |
+| Permisos «Según cuenta» (v2.8) | ✅ para todos los perfiles salvo administrador | `0005_parametriza_por_cuenta.sql`, `auth.js` |
+| Formulario de novedad y login (v2.8) | ✅ Tipo de actor / Actor, EXP ID y Despacho a la derecha, horas 24 h, «Panel de Novedades» | `nueva_novedad.js`, `app.js` |
+| Datos de ERC desde Turso (v2.8) | ✅ `ver_tablas`, `generar_actores`, `generar_usuarios` | `tools/turso/*.mjs` |
 | Interfaz (v2.6) | ✅ menú móvil, vista horizontal, accesibilidad de diálogos, Tipo de novedad buscable, filtros en cascada | `main.css`, `modal_a11y.js`, `nueva_novedad.js`, `admin_parametrizacion.js` |
 
 ---
@@ -53,6 +60,29 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 - [ ] P-08 Adjuntos en modo local: guardar o avisar [P] [US-013]
 
 ---
+
+## Fase T — Ambiente de pruebas (GitHub Pages + Supabase) [US-020]
+
+Hechas:
+- [x] T-100: Publicación en **GitHub Pages**: demo de `main` en `/` y versión de pruebas en `/pruebas/` con un solo flujo
+  - Files: `.github/workflows/pages.yml`
+  - Acceptance: un push a `main` o a la rama de pruebas publica ambos; si la rama de pruebas no existe, se publica solo la demo; los `*.local.js` no llegan al sitio
+- [x] T-101: Esquema, seguridad y Storage en **Supabase**: migraciones `0001…0003`
+  - Files: `NovedAPP/supabase/migrations/`
+  - Acceptance: tablas, RLS (`app_perfil`, `app_nivel`, `novedad_visible`), numeración `NOV-AAAAMMDD-NNN` en el servidor y bucket privado `adjuntos`
+- [x] T-102: Migraciones de diciembre `0004…0009` (sigla y sedes, «Según cuenta», BDS/GC/OSL, Despacho según tipo), aditivas y repetibles
+- [x] T-103: **Edge Functions** `usuarios` (alta/edición/renombre/clave con jerarquía en el servidor) y `notificar-correo` (Resend, interruptor `correo.habilitado`)
+- [x] T-104: **Carga inicial**: `seed/cargar.mjs` (con `--simular`), `generar_local.mjs` (datos inventados sin ERC) y `seed/catalogo/catalogo_N_de_4.sql` (428 tipos, `on conflict do nothing`)
+- [x] T-105: Cliente en el sitio: `backend.js` (caché en memoria, cola ordenada de escritura por fila, recarga si el servidor rechaza) y `backend-map.js`; sin `url` en `supabase-config.js` vuelve a la demostración
+- [x] T-106: **Herramientas de Turso** (`tools/turso/`): `ver_tablas`, `generar_actores`, `generar_usuarios` (D-016)
+
+Pendientes para endurecerla antes de abrirla a más gente:
+- [ ] T-110: Quitar `storage_*` (claves de demostración y datos de ejemplo) de `site/data/seed.js` cuando la migración esté confirmada; conservar `taxonomia`, `actores_por_operacion`, `catalogo_novedades` y `tipologias_taxonomia`; guardar copia fuera de `site/` [P]
+- [ ] T-111: Copias de seguridad: `pg_dump` periódico y decisión sobre Supabase Pro antes de cargar datos reales (el gratuito se pausa y no respalda) [P]
+- [ ] T-112: Mover «agregar mensaje» a una función SQL que haga el `append` (evita que la última escritura pise a la anterior) [US-003]
+- [ ] T-113: Verificar un dominio en Resend (SPF/DKIM; mismo asunto que D-010) y fijar `correo.remitente`, `correo.habilitado` y `APP_URL` [Dep: D-010]
+- [ ] T-114: Confirmar con Jorge Murcia que la base Turso de `tools/turso/` es la del token de D-005 y qué permisos tiene el token (D-016) [P]
+- [ ] T-115: Pruebas E2E sobre `/pruebas/` por perfil (reportante, gestor con 2 de 5 sedes, torre, administrador); sirven de línea base para T-007 y T-087 [Dep: T-007]
 
 ## Fase 0: Fundamentos y línea base
 
@@ -74,7 +104,7 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 - [ ] T-007: Pruebas E2E que congelan el comportamiento del prototipo [P] [Story: US-001, 002, 003, 005, 009, 010, 015]
   - Acceptance: login por permiso y por sigla, registrar con regla Terrestre/OTT, responder→replicar→resolver, usuario con 2 de 5 sedes ve solo esas
 - [ ] T-008: Inventario de datos del prototipo y de ERC [P]
-  - Acceptance: conteos documentados (434 tipos, 36 empresas, 75 sedes, 469 usuarios ERC, organizaciones)
+  - Acceptance: conteos documentados (434 tipos de V6.19 en el prototipo; 428 en la versión de pruebas con los ajustes de BDS, GC y OSL; 36 empresas, 75 sedes, 469 usuarios ERC, organizaciones)
 
 ## Fase 1: Datos (Azure SQL)
 
@@ -168,6 +198,8 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 
 | Historia | Tareas |
 |----------|--------|
+| US-019 | T-061, T-085, T-086 (hecho en prototipo y pruebas) |
+| US-020 | T-100…T-106 (hechas), T-110…T-115 |
 | US-001, US-014 | T-020, T-021, T-022, T-026, T-081 |
 | US-002 | T-041, T-050…T-055, T-085, P-05…P-07 |
 | US-003 | T-054, T-056 |
@@ -179,4 +211,4 @@ Convenciones: **[P]** paralelizable · **[US-xxx]** historia · **[Dep: T-nnn]**
 | US-012 | T-065 |
 | US-013 | T-070, T-071, P-08 |
 | US-015 | T-010, T-025, T-057 |
-| Transversal | T-001…T-019, T-024, T-072, T-075, T-090…T-096 |
+| Transversal | T-001…T-019, T-100…T-115, T-024, T-072, T-075, T-090…T-096 |

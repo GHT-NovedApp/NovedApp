@@ -1,6 +1,7 @@
-<!-- SDD Artifact | Version: 2.6 | Phase: Plan | Updated: 2026-11-25 -->
+<!-- SDD Artifact | Version: 2.8 | Phase: Plan | Updated: 2026-12-23 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
+  v2.8 - Apéndice D: esquema del ambiente de pruebas en Supabase (Postgres, migraciones 0001…0009) y su equivalencia con Azure SQL; tipologías vigentes OPR, SEG y SST.
   v2.1 - Azure SQL vuelve a ser el repositorio vigente: sección 0 (modelo funcional del prototipo), B ampliada con sedes, sigla, cédula, origen ERC y cola de correo; se elimina la sección del almacén JSON del v1.
   v1.0 - Estructuras actuales (JSON del v1) leídas del código + esquema objetivo para Azure SQL Database.
   v1.1 - Catálogo central de Causa (+ TipoNovedad_Causa) y mapeo hoja-por-hoja de la plantilla de carga masiva.
@@ -395,3 +396,47 @@ Archivo: `docs/plantillas/Plantilla_Carga_Masiva_NovedApp_v1.1.xlsx`. Una hoja p
 referencias inexistentes (organización, actor, operación, tipología, causa, título); duplicados por clave natural; formatos (usuario, siglas, claves); `PuedeParametrizar = Sí` solo con `torre_control`;
 al menos un administrador, un tipo de operación y una tipología activos; cada tipo de novedad con ≥ 1 operación, ≥ 1 tipología, ≥ 1 actor que reporta y ≥ 1 que responde;
 campos de `TN_CampoGrupo` que pertenezcan al grupo indicado y grupos habilitados en `TipoNovedad`.
+
+---
+
+## D. Esquema del ambiente de pruebas en Supabase (v2.8)
+
+El esquema de **producción** sigue siendo el de la sección B (Azure SQL). El ambiente de pruebas (GitHub Pages + Supabase, D-015) usa Postgres con **Row Level Security**; este apéndice lo resume para poder traducirlo. La fuente de verdad es `NovedAPP/supabase/migrations/` (aditivas y repetibles).
+
+### D.1 Tablas (`public.*`) y su equivalente en Azure SQL
+| Tabla en Supabase | Migración | Equivalente en Azure SQL (sección B) | Notas de la traducción |
+|-------------------|-----------|--------------------------------------|------------------------|
+| `usuario` (`nombre_usuario` PK; `auth_id` → `auth.users`) | 0001, 0004, 0005 | `Usuario` (+ `Usuario_Sede`) | `sigla`, `actor_sigla` y `sedes text[]` (vacío = todas) pasan a columnas y tabla puente; `ck_usuario_param`: `puede_parametrizar` solo si el perfil no es administrador |
+| `organizacion` | 0001, 0004 | `Organizacion` + `Sede` | `sigla` única sin distinguir mayúsculas (índice parcial `ux_organizacion_sigla`); `sedes jsonb [{codigo, nombre, activa}]` pasa a la tabla `Sede`; `editada` marca lo cambiado a mano (la carga automática no lo pisa) |
+| `tipo_operacion`, `tipologia` | 0001 | `TipoOperacion`, `Tipologia` | Tipologías vigentes **OPR, SEG, SST** (0006…0008) |
+| `tipo_novedad` | 0001, 0006…0009 | `TipoNovedad` + relaciones | Listas (`actores_respondentes`, `actores_etiquetables`, `tipologias`) son `text[]`; `info_necesaria` y `campos` son `jsonb`; «Despacho» vive en `info_necesaria` (0009) |
+| `novedad` | 0001 | `Novedad` + `Novedad_Mensaje` + destinatarios | El hilo y los destinatarios van dentro de la fila (`jsonb`/arreglos): **se guarda completa** (límite conocido, T-112); en Azure se normalizan y el mensaje se inserta en una transacción |
+| `notificacion` | 0001 | `Notificacion` | Escritura por la función `notificacion_guardar(filas jsonb)` |
+| `novedad_adjunto` + bucket `adjuntos` | 0001, 0003 | `Novedad_Adjunto` + Blob | Bucket privado; políticas sobre `storage.objects` |
+| `permisos` | 0001, 0005 | `PermisoCapacidad` | `capacidades jsonb`; valor `cuenta` = «Según cuenta» (FR-060) |
+| `configuracion` | 0001 | `Configuracion` | Claves `correo.habilitado` y `correo.remitente` |
+| `auditoria` | 0001 | `Auditoria` | Existe; la auditoría de negocio completa (FR-048) sigue pendiente |
+| `contador_novedad` | 0001 | Secuencia / contador transaccional | `siguiente_id_novedad()` y `sync_secuencias()` |
+
+Los nombres de usuario históricos de novedades ya eliminados se conservan como texto, sin clave foránea, para no perder historia.
+
+### D.2 Funciones de seguridad (RLS) — la regla que se reescribe en el Web API
+| Función | Qué decide | Equivalente en Azure |
+|---------|-----------|----------------------|
+| `app_usuario()`, `app_perfil()`, `app_actor()` | Quién es la cuenta autenticada, su perfil y su actor | Contexto de la petición en el Web API |
+| `app_cap(cap)` / `app_nivel(cap)` | Capacidad y nivel (`ninguno`/`ver`/`editar`) por permiso; «Según cuenta»; Administrador conserva Usuarios y Permisos | RBAC (T-022) |
+| `novedad_visible(n)` | FR-053: ver todas, autor, etiquetado, organización limitada a sedes, gestor por actor | `WHERE` de visibilidad (T-057) |
+| Políticas `*_select` / `*_insert` / `*_update` / `*_delete` | Lectura y escritura por tabla | Autorización por endpoint |
+
+### D.3 Cambios de datos de diciembre (migraciones)
+| Migración | Efecto |
+|-----------|--------|
+| 0004 | `organizacion.sigla/sedes/editada`; `usuario.sigla/actor_sigla/sedes` |
+| 0005 | «Según cuenta» y `puede_parametrizar` para todos los perfiles salvo administrador |
+| 0006 | BDS deja de ser tipología: sus tipos y novedades pasan a OPR; BDS entra como actor respondente y etiquetable (con `array_append`, no `||`) |
+| 0007 | Se elimina la tipología GC y sus tipos; las novedades registradas se conservan |
+| 0008 | OSL deja de ser tipología; sus tipos y novedades pasan a OPR |
+| 0009 | «Despacho» solo en los tipos que lo piden (los tres de avión); se retira el campo «Fecha despacho» |
+
+### D.4 Carga de datos de pruebas
+`supabase/seed/cargar.mjs` (organizaciones, catálogos, usuarios con Auth, novedades y notificaciones desde `seed.js`; `--simular` valida sin red), `generar_local.mjs` (catálogo, sedes y usuarios inventados, sin ERC) y `seed/catalogo/catalogo_N_de_4.sql` (428 tipos de V6.19; `on conflict do nothing`). Las claves de los usuarios se generan al azar y quedan en `seed/credenciales.local.csv` (ignorado por git).

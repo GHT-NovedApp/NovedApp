@@ -1,6 +1,7 @@
-<!-- SDD Artifact | Version: 2.6 | Phase: Plan | Updated: 2026-11-25 -->
+<!-- SDD Artifact | Version: 2.8 | Phase: Plan | Updated: 2026-12-23 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
 <!-- Change Log:
+  v2.8 - Sección final sobre el ambiente de pruebas (GitHub Pages + Supabase): lo verificado en el repositorio y lo no verificado.
   v1.0 - Investigación del stack objetivo. Lo no confirmado con documentación oficial se marca "POR VERIFICAR".
   v2.1 - Vuelve a ser vigente (Azure). Se retira todo lo de PHP; el acceso a Azure SQL se investiga desde Node.js.
   v2.3 - Una sola Web App (D-014): se ajusta la tabla de App Service, la identidad y la observabilidad.
@@ -74,3 +75,17 @@
 - [Configure an ASP.NET Core app for Azure App Service (Microsoft Learn)](https://learn.microsoft.com/en-us/AZURE/app-service/configure-language-dotnetcore)
 - [Tutorial: conectar con identidad administrada a Azure SQL desde App Service (Microsoft Docs en GitHub)](https://github.com/MicrosoftDocs/azure-docs/blob/main/articles/app-service/tutorial-connect-msi-sql-database.md)
 - [Service Connector: integrar SQL Database (Microsoft Learn)](https://learn.microsoft.com/en-us/azure/service-connector/how-to-integrate-sql-database)
+
+## Ambiente de pruebas: GitHub Pages + Supabase (v2.8)
+No es parte de la investigación de Azure; se deja aquí lo **verificado en el repositorio** y lo **no verificado**.
+
+**Verificado (código del repositorio):**
+- `pages.yml` publica la demo de `main` y la rama de pruebas en `/pruebas/` con `actions/checkout@v4`, `configure-pages@v5`, `upload-pages-artifact@v3` y `deploy-pages@v4`.
+- Las migraciones de Supabase son aditivas y repetibles (`if not exists`, `create or replace`); una migración (0006) falló con el operador `||` sobre un literal de texto («malformed array literal») y se corrigió con `array_append`: en Postgres, para agregar a un `text[]` conviene `array_append`.
+- Las Edge Functions usan `Deno.serve` y reciben `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` inyectadas por la plataforma; `RESEND_API_KEY` y `APP_URL` son secretos propios.
+- Resend sin dominio verificado entrega solo a la dirección de registro de la cuenta (según la guía `supabase/README.md`).
+
+**POR VERIFICAR (no confirmado con documentación oficial en esta revisión):**
+- Límites vigentes del plan gratuito de Supabase (pausa por inactividad y ausencia de copias, según la guía del repositorio) y precio de Supabase Pro.
+- Cuotas vigentes de Resend (100 correos/día y 3 000/mes, según la guía del repositorio).
+- Si la base Turso de `tools/turso/` es la misma a la que se refiere el token de ERC de D-005.

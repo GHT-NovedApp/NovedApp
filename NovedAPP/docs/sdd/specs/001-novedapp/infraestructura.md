@@ -1,6 +1,6 @@
-<!-- SDD Artifact | Version: 2.6 | Phase: Plan | Updated: 2026-11-25 -->
+<!-- SDD Artifact | Version: 2.8 | Phase: Plan | Updated: 2026-12-23 -->
 <!-- Project: NovedApp | Feature: 001-novedapp -->
-<!-- v2.2: sección 3b (adjuntos) · v2.3: opción A, una sola App Service (D-014) · v2.4: costos para 500 usuarios (corregido) · v2.5: 500 usuarios activos, ~50 simultáneos -->
+<!-- v2.8: sección 14 (ambiente de pruebas con GitHub Pages y Supabase) · v2.2: sección 3b (adjuntos) · v2.3: opción A, una sola App Service (D-014) · v2.4: costos para 500 usuarios (corregido) · v2.5: 500 usuarios activos, ~50 simultáneos -->
 <!-- Fuente: NovedApp_Infraestructura_Azure.docx (2026-11-23), adaptado a JavaScript/Node.js (sin PHP) -->
 
 # Infraestructura en Azure con código en GitHub
@@ -8,7 +8,7 @@
 > **Nota sobre los costos.** Solo el precio del correo (Azure Communication Services) se confirmó en la documentación de Microsoft. Los demás son precios de lista de referencia (región EE. UU., Linux) y deben validarse en la calculadora de Azure antes de aprobar presupuesto.
 
 ## 1. Resumen
-Lleva NovedApp a Azure con el código en GitHub y sigue las decisiones del PO: **una sola aplicación** en Azure App Service (Node.js) que sirve el **Web API** (`/api/v1`) y el sitio estático (decisión D-014, «opción A»), base en **Azure SQL**, cuentas propias con hash fuerte, adjuntos en **Blob Storage** y correo diferido detrás de una interfaz. **El código es JavaScript**: el sitio estático actual (`web/`) lo sirve la misma aplicación que ejecuta el Web API en **Node.js** (`api/`). El prototipo guarda datos en el navegador (y, en una prueba, en Supabase); todo el almacenamiento definitivo pasa a Azure SQL.
+Lleva NovedApp a Azure con el código en GitHub y sigue las decisiones del PO: **una sola aplicación** en Azure App Service (Node.js) que sirve el **Web API** (`/api/v1`) y el sitio estático (decisión D-014, «opción A»), base en **Azure SQL**, cuentas propias con hash fuerte, adjuntos en **Blob Storage** y correo diferido detrás de una interfaz. **El código es JavaScript**: el sitio estático actual (`web/`) lo sirve la misma aplicación que ejecuta el Web API en **Node.js** (`api/`). El prototipo guarda datos en el navegador; la **versión de pruebas** (GitHub Pages + Supabase, §14) guarda en Supabase; todo el almacenamiento definitivo pasa a Azure SQL.
 
 ## 2. Arquitectura
 
@@ -126,3 +126,66 @@ Application Insights en la aplicación con alertas (disponibilidad < 99 %, 5xx >
 | Tipos, tamaño y retención de adjuntos; antivirus sí/no | |
 | Fecha de activación del correo y proveedor | |
 | Quién configura el DNS (SPF, DKIM, DMARC) | |
+
+## 14. Ambiente de pruebas: GitHub Pages + Supabase (v2.8)
+No es el destino (D-004, D-015): es el ambiente donde se valida la funcionalidad con un backend real mientras se construye Azure. Todo está versionado en el repositorio.
+
+### 14.1 Arquitectura
+```
+GitHub: ramas main y mejoras-ui-y-herramientas-de-datos
+   |  push -> .github/workflows/pages.yml
+   v
+GitHub Pages (un solo sitio)
+   /          demo de main (modo demostración, localStorage)
+   /pruebas/  versión de pruebas (usa Supabase si supabase-config.js trae url)
+        |  HTTPS · clave publishable (pública; la protege RLS)
+        v
+Supabase (proyecto de pruebas)
+   Auth      usuario@novedapp.local, registro público cerrado
+   Postgres  public.* con RLS · funciones app_* · siguiente_id_novedad
+   Storage   bucket privado 'adjuntos' (10 MB; jpg, png, pdf, xlsx, docx; enlaces de 2 min)
+   Edge Functions  usuarios (service_role) · notificar-correo --> Resend
+Turso (ERC, solo lectura) -> tools/turso/*.mjs (token en .env) -> *.local.js (no se versionan)
+```
+
+### 14.2 Publicación (GitHub Pages)
+- Origen: *Settings → Pages → Source: GitHub Actions*. El flujo corre al hacer push a `main` o a `mejoras-ui-y-herramientas-de-datos`, o a mano (`workflow_dispatch`).
+- Descarga `main` en `principal/` y la rama de pruebas en `pruebas/` (el paso tiene `continue-on-error`: si la rama ya se fusionó y se borró, se publica solo la demo), copia `NovedAPP/site/` a la raíz y a `/pruebas/`, y despliega con `upload-pages-artifact` y `deploy-pages`. Permisos mínimos: `contents: read`, `pages: write`, `id-token: write`; la concurrencia cancela despliegues anteriores.
+- El enlace de `/pruebas/` es permanente y se puede compartir sin reemplazar la demo.
+- **Nunca llegan al sitio** los archivos con datos de personas (`*.local.js`, `tools/erc/*.local.*`, `usuarios*.json`): están en `.gitignore`.
+- Al fusionar la rama de pruebas en `main`, la raíz pasa a tener el backend: **no fusionar con `url` configurado hasta aplicar migraciones y carga inicial** (sin ellas el login no conecta).
+
+### 14.3 Backend (Supabase)
+| Elemento | Contenido |
+|----------|-----------|
+| Migraciones (`NovedAPP/supabase/migrations/`) | `0001` esquema y configuración · `0002` RLS y funciones de permisos · `0003` Storage de adjuntos · `0004` sigla y sedes (organización, usuario) · `0005` «Según cuenta» para cualquier perfil salvo administrador · `0006` BDS deja de ser tipología (pasa a actor respondente) · `0007` se elimina la tipología GC y sus tipos · `0008` OSL deja de ser tipología · `0009` «Despacho» solo en los tipos que lo piden. Aditivas y repetibles |
+| Funciones (`supabase/functions/`) | `usuarios` (alta, edición, renombre y clave; aplica la jerarquía de perfiles en el servidor) y `notificar-correo` (reutiliza las notificaciones internas, así correo y campana coinciden; interruptor `correo.habilitado`) |
+| Carga (`supabase/seed/`) | `cargar.mjs` (organizaciones, catálogos, usuarios con Auth, novedades, notificaciones; `--simular` valida sin red), `generar_local.mjs` (datos inventados sin ERC), `catalogo/catalogo_N_de_4.sql` (428 tipos V6.19 con `on conflict do nothing`, solo catálogo) |
+| Guía | `supabase/README.md`: puesta en marcha en 5 pasos, correo con Resend y cómo llevarlo a otro proyecto |
+
+### 14.4 Secretos y configuración
+| Secreto / valor | Dónde vive | Nunca en |
+|-----------------|-----------|----------|
+| URL y clave *publishable* | `site/js/supabase-config.js` (públicas por diseño) | — |
+| `service_role` / *secret key* | Variable de entorno de la terminal al correr `cargar.mjs` | Código, git, navegador |
+| `RESEND_API_KEY`, `APP_URL` | Secretos de la Edge Function (`supabase secrets set`) | Código, git |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | `.env` local (`.env.example` solo trae marcadores) | Git |
+| Claves temporales de la carga | `seed/credenciales.local.csv` (permisos 600, ignorado) | Git; se entregan por un canal seguro y se borran |
+`--clave-demo` (claves `admin123`…) solo para pruebas locales: el sitio de Pages es público y esas claves están en el repositorio.
+
+### 14.5 Costo
+Pages, Supabase (plan gratuito) y Resend (100 correos/día, 3 000/mes) cuestan **USD 0**. Con datos reales habría que pasar a Supabase Pro (copias automáticas, sin pausa; precio por validar en su lista) y verificar el dominio en Resend. No se suma al costo de Azure de §10.
+
+### 14.6 Límites conocidos (por eso no recibe datos reales)
+1. El plan gratuito **se pausa tras ~1 semana sin uso** y **no hace copias de seguridad**.
+2. **Edición simultánea del hilo:** cada novedad se guarda completa; si dos personas responden en el mismo instante, gana la última (T-112).
+3. Sin dominio verificado, Resend solo entrega a la dirección con la que se registró la cuenta; para enviar a todos hace falta dominio propio y los registros SPF/DKIM (mismo pendiente que D-010).
+4. `site/data/seed.js` conserva `storage_*` con claves de demostración (el modo demostración las necesita): retirarlas cuando la migración esté confirmada (T-110).
+5. Un nombre de organización existente mide 108 caracteres; la base admite 150 y el formulario limita a 100.
+6. Las reglas de visibilidad y permisos están duplicadas (`store.js` y RLS); toda regla nueva debe cambiarse en los dos sitios (y luego en el Web API).
+
+### 14.7 Cómo se pasa de pruebas a producción
+1. Congelar las reglas (US-001…US-020) con pruebas E2E sobre el ambiente de pruebas (T-007).
+2. Traducir tablas y RLS a Azure SQL y Web API (`plan.md` §«Ambiente de pruebas (v2.8) y traducción a Azure»).
+3. Cargar catálogo, sedes y usuarios con los cargadores de Azure (T-014, T-015); **las cuentas de Auth no son exportables**: se crean de nuevo.
+4. Sustituir `backend.js` por `api_cliente.js` (Fase 3) y retirar `supabase-config.js` del sitio.
